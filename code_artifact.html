@@ -1,0 +1,3802 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>유튜브 댓글 수집기 · 키워드 추출 &amp; 감성 분류</title>
+  <style>
+    /* 디자인 토큰 및 기본 스타일 */
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-2: #f1f5f9;
+      --surface-3: #e2e8f0;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --border: #cbd5e1;
+      --border-soft: #e2e8f0;
+      --primary: #dc2626;
+      --primary-hover: #b91c1c;
+      --indigo: #4f46e5;
+      --indigo-hover: #4338ca;
+      --indigo-soft: #eef2ff;
+      --pos-bg: #ecfdf5;
+      --pos-border: #a7f3d0;
+      --pos-text: #047857;
+      --pos-badge: #059669;
+      --neu-bg: #f8fafc;
+      --neu-border: #cbd5e1;
+      --neu-text: #334155;
+      --neu-badge: #475569;
+      --neg-bg: #fff1f2;
+      --neg-border: #fecdd3;
+      --neg-text: #be123c;
+      --neg-badge: #e11d48;
+      --amber: #d97706;
+      --radius-lg: 16px;
+      --radius-md: 12px;
+      --radius-sm: 8px;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+      --shadow-lg: 0 24px 48px rgba(15, 23, 42, 0.22);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b1120;
+        --surface: #111827;
+        --surface-2: #1e293b;
+        --surface-3: #334155;
+        --text: #f8fafc;
+        --text-muted: #94a3b8;
+        --border: #334155;
+        --border-soft: #1e293b;
+        --indigo-soft: rgba(79, 70, 229, 0.22);
+        --pos-bg: rgba(16, 185, 129, 0.12);
+        --pos-border: rgba(16, 185, 129, 0.35);
+        --pos-text: #6ee7b7;
+        --neu-bg: rgba(148, 163, 184, 0.12);
+        --neu-border: rgba(148, 163, 184, 0.3);
+        --neu-text: #cbd5e1;
+        --neg-bg: rgba(244, 63, 94, 0.14);
+        --neg-border: rgba(244, 63, 94, 0.35);
+        --neg-text: #fda4af;
+        --shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+        --shadow-lg: 0 24px 48px rgba(0, 0, 0, 0.65);
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    button, input, select, textarea {
+      font-family: inherit;
+      color: inherit;
+    }
+
+    button {
+      cursor: pointer;
+    }
+
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .container {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 0 16px;
+    }
+
+    @media (min-width: 640px) {
+      .container {
+        padding: 0 24px;
+      }
+    }
+
+    /* 상단 헤더 */
+    .app-header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border-soft);
+      box-shadow: var(--shadow);
+    }
+
+    .header-inner {
+      min-height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 8px 0;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .brand-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #dc2626, #e11d48);
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 16px;
+      flex-shrink: 0;
+      box-shadow: 0 4px 10px rgba(220, 38, 38, 0.22);
+    }
+
+    .brand-title {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+
+    .brand-sub {
+      margin: 0;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    /* 메인 레이아웃 및 카드 */
+    .main-content {
+      padding: 20px 0 48px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow);
+      padding: 20px;
+    }
+
+    @media (min-width: 640px) {
+      .card {
+        padding: 24px;
+      }
+    }
+
+    .section-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 16px;
+      margin-bottom: 18px;
+      border-bottom: 1px solid var(--border-soft);
+    }
+
+    .section-title {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 800;
+      letter-spacing: -0.015em;
+    }
+
+    .section-desc {
+      margin: 4px 0 0;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    /* 입력 컨트롤 및 버튼 */
+    .input-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .label-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .field-label {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: var(--surface-2);
+      color: var(--text-muted);
+      border: 1px solid var(--border-soft);
+    }
+
+    .pill-ok {
+      background: var(--pos-bg);
+      color: var(--pos-text);
+      border-color: var(--pos-border);
+    }
+
+    .pill-warn {
+      background: rgba(245, 158, 11, 0.14);
+      color: #b45309;
+      border-color: rgba(245, 158, 11, 0.35);
+    }
+
+    .pill-live {
+      background: var(--indigo-soft);
+      color: var(--indigo);
+      border-color: rgba(79, 70, 229, 0.3);
+    }
+
+    .text-input, .num-input, .select-input {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      background: var(--surface);
+      font-size: 14px;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+
+    .text-input:focus, .num-input:focus, .select-input:focus {
+      outline: none;
+      border-color: var(--indigo);
+      box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.14);
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 10px 16px;
+      border-radius: var(--radius-md);
+      border: 1px solid transparent;
+      font-size: 13px;
+      font-weight: 700;
+      transition: background-color 0.15s, transform 0.08s, border-color 0.15s;
+      white-space: nowrap;
+    }
+
+    .btn:active:not(:disabled) {
+      transform: scale(0.99);
+    }
+
+    .btn-sm {
+      padding: 6px 12px;
+      font-size: 12px;
+      border-radius: var(--radius-sm);
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: #ffffff;
+      box-shadow: 0 2px 6px rgba(220, 38, 38, 0.25);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--primary-hover);
+    }
+
+    .btn-stop {
+      background: var(--amber);
+      color: #ffffff;
+    }
+
+    .btn-stop:hover:not(:disabled) {
+      background: #b45309;
+    }
+
+    .btn-indigo {
+      background: var(--indigo);
+      color: #ffffff;
+    }
+
+    .btn-indigo:hover:not(:disabled) {
+      background: var(--indigo-hover);
+    }
+
+    .btn-secondary {
+      background: var(--surface);
+      color: var(--text);
+      border-color: var(--border);
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      background: var(--surface-2);
+    }
+
+    .btn-success {
+      background: #059669;
+      color: #ffffff;
+    }
+
+    .btn-success:hover:not(:disabled) {
+      background: #047857;
+    }
+
+    .btn-danger-ghost {
+      background: transparent;
+      color: #dc2626;
+      border-color: rgba(220, 38, 38, 0.35);
+    }
+
+    .btn-danger-ghost:hover:not(:disabled) {
+      background: var(--neg-bg);
+    }
+
+    /* 자동 수집 컨트롤 그리드 */
+    .auto-collect-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 14px;
+      align-items: end;
+    }
+
+    @media (min-width: 960px) {
+      .auto-collect-grid {
+        grid-template-columns: 1.75fr 0.95fr auto;
+      }
+    }
+
+    .target-combo {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .target-combo .select-input {
+      flex: 1 1 auto;
+    }
+
+    .target-combo .num-input {
+      width: 105px;
+      flex-shrink: 0;
+    }
+
+    .action-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .sub-options-row {
+      margin-top: 14px;
+      padding-top: 14px;
+      border-top: 1px dashed var(--border-soft);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 13px;
+    }
+
+    .checkbox-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .checkbox-label input {
+      width: 16px;
+      height: 16px;
+      accent-color: var(--indigo);
+      cursor: pointer;
+    }
+
+    .helper-text {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin: 0;
+    }
+
+    .helper-ok {
+      color: var(--pos-text);
+      font-weight: 600;
+    }
+
+    .helper-warn {
+      color: #b45309;
+      font-weight: 600;
+    }
+
+    /* 진행률 표시줄 */
+    .progress-box {
+      margin-top: 16px;
+      padding: 12px 14px;
+      border-radius: var(--radius-md);
+      background: var(--surface-2);
+      border: 1px solid var(--border-soft);
+    }
+
+    .progress-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 10px;
+      border-radius: 999px;
+      background: var(--surface-3);
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #dc2626, #f59e0b, #4f46e5);
+      transition: width 0.2s ease;
+    }
+
+    .runtime-note {
+      margin-top: 14px;
+      padding: 10px 14px;
+      border-radius: var(--radius-md);
+      background: var(--surface-2);
+      border: 1px solid var(--border-soft);
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    /* 요약 통계 4카드 */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+    }
+
+    @media (min-width: 900px) {
+      .stats-grid {
+        grid-template-columns: repeat(4, 1fr);
+        gap: 16px;
+      }
+    }
+
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius-md);
+      padding: 16px;
+      box-shadow: var(--shadow);
+    }
+
+    .stat-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .stat-value {
+      margin-top: 6px;
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+
+    .stat-sub {
+      margin-top: 4px;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    /* 키워드 추출 및 감성 분류 컨트롤 */
+    .keyword-controls {
+      background: var(--surface-2);
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius-md);
+      padding: 16px;
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 14px;
+    }
+
+    @media (min-width: 960px) {
+      .keyword-controls {
+        grid-template-columns: 1.5fr 1fr;
+      }
+    }
+
+    .kw-input-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .kw-input-row .text-input {
+      flex: 1 1 200px;
+    }
+
+    .chip-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .chip-btn {
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text);
+      transition: all 0.12s;
+    }
+
+    .chip-btn:hover {
+      border-color: var(--indigo);
+      color: var(--indigo);
+      background: var(--indigo-soft);
+    }
+
+    .active-kw-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--indigo-soft);
+      color: var(--indigo);
+      border: 1px solid rgba(79, 70, 229, 0.35);
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .active-kw-chip button {
+      border: none;
+      background: transparent;
+      color: inherit;
+      font-weight: 800;
+      padding: 0 2px;
+    }
+
+    .mode-toggle-group {
+      display: inline-flex;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+      background: var(--surface);
+    }
+
+    .mode-toggle-btn {
+      padding: 7px 12px;
+      border: none;
+      background: transparent;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+
+    .mode-toggle-btn.active {
+      background: var(--indigo);
+      color: #ffffff;
+    }
+
+    .options-right-col {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .options-top-line {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      justify-content: space-between;
+    }
+
+    /* 감성 비율 바 */
+    .sentiment-summary-bar {
+      margin-top: 16px;
+      padding: 14px 16px;
+      border-radius: var(--radius-md);
+      background: var(--surface-2);
+      border: 1px solid var(--border-soft);
+    }
+
+    .sentiment-counts-line {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 700;
+      margin-bottom: 10px;
+    }
+
+    .sentiment-badges-inline {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .ratio-track {
+      width: 100%;
+      height: 12px;
+      border-radius: 999px;
+      background: var(--surface-3);
+      overflow: hidden;
+      display: flex;
+    }
+
+    .ratio-pos {
+      height: 100%;
+      background: #10b981;
+      transition: width 0.25s ease;
+    }
+
+    .ratio-neu {
+      height: 100%;
+      background: #94a3b8;
+      transition: width 0.25s ease;
+    }
+
+    .ratio-neg {
+      height: 100%;
+      background: #f43f5e;
+      transition: width 0.25s ease;
+    }
+
+    /* 3열 보드 및 탭 뷰 */
+    .tab-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 14px;
+    }
+
+    .filter-tab-btn {
+      padding: 7px 14px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .filter-tab-btn.active {
+      background: var(--indigo);
+      color: #ffffff;
+      border-color: var(--indigo);
+    }
+
+    .board-3col {
+      margin-top: 14px;
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 14px;
+    }
+
+    @media (min-width: 960px) {
+      .board-3col {
+        grid-template-columns: repeat(3, 1fr);
+      }
+    }
+
+    .sentiment-col {
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-soft);
+      display: flex;
+      flex-direction: column;
+      max-height: 540px;
+      overflow: hidden;
+    }
+
+    .col-positive {
+      background: var(--pos-bg);
+      border-color: var(--pos-border);
+    }
+
+    .col-neutral {
+      background: var(--neu-bg);
+      border-color: var(--neu-border);
+    }
+
+    .col-negative {
+      background: var(--neg-bg);
+      border-color: var(--neg-border);
+    }
+
+    .col-header {
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 14px;
+      font-weight: 800;
+      border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+    }
+
+    .col-positive .col-header {
+      color: var(--pos-text);
+      background: rgba(16, 185, 129, 0.14);
+    }
+
+    .col-neutral .col-header {
+      color: var(--neu-text);
+      background: rgba(100, 116, 139, 0.14);
+    }
+
+    .col-negative .col-header {
+      color: var(--neg-text);
+      background: rgba(244, 63, 94, 0.14);
+    }
+
+    .col-count-badge {
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 800;
+      color: #ffffff;
+    }
+
+    .col-positive .col-count-badge {
+      background: var(--pos-badge);
+    }
+
+    .col-neutral .col-count-badge {
+      background: var(--neu-badge);
+    }
+
+    .col-negative .col-count-badge {
+      background: var(--neg-badge);
+    }
+
+    .col-body {
+      padding: 12px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      flex: 1;
+    }
+
+    .tabs-list-view {
+      margin-top: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-height: 580px;
+      overflow-y: auto;
+    }
+
+    /* 개별 댓글 카드 및 직접 감성 선택기 */
+    .comment-card {
+      background: var(--surface);
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius-md);
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .comment-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .comment-author {
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--text);
+    }
+
+    .comment-date {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .comment-text {
+      margin: 0;
+      font-size: 13px;
+      color: var(--text);
+      white-space: pre-line;
+      word-break: break-word;
+    }
+
+    .comment-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 11px;
+      color: var(--text-muted);
+      padding-top: 6px;
+      border-top: 1px solid var(--border-soft);
+    }
+
+    .sentiment-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    .s-positive {
+      background: var(--pos-bg);
+      color: var(--pos-text);
+      border: 1px solid var(--pos-border);
+    }
+
+    .s-neutral {
+      background: var(--neu-bg);
+      color: var(--neu-text);
+      border: 1px solid var(--neu-border);
+    }
+
+    .s-negative {
+      background: var(--neg-bg);
+      color: var(--neg-text);
+      border: 1px solid var(--neg-border);
+    }
+
+    .sentiment-picker-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      background: var(--surface-2);
+      padding: 2px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+
+    .sentiment-pick-btn {
+      padding: 2px 7px;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      background: transparent;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-muted);
+      line-height: 1.3;
+    }
+
+    .sentiment-pick-btn:hover {
+      background: var(--surface);
+      color: var(--text);
+    }
+
+    .sentiment-pick-btn.active-positive {
+      background: var(--pos-bg);
+      color: var(--pos-text);
+      border-color: var(--pos-border);
+    }
+
+    .sentiment-pick-btn.active-neutral {
+      background: var(--surface);
+      color: var(--neu-text);
+      border-color: var(--neu-border);
+    }
+
+    .sentiment-pick-btn.active-negative {
+      background: var(--neg-bg);
+      color: var(--neg-text);
+      border-color: var(--neg-border);
+    }
+
+    mark.kw-mark {
+      background: #fef08a;
+      color: #0f172a;
+      padding: 1px 3px;
+      border-radius: 4px;
+      font-weight: 700;
+    }
+
+    .empty-box {
+      padding: 28px 16px;
+      text-align: center;
+      font-size: 13px;
+      color: var(--text-muted);
+      border: 1px dashed var(--border);
+      border-radius: var(--radius-md);
+      background: var(--surface);
+    }
+
+    /* 전체 댓글 필터 및 페이지네이션 */
+    .filter-bar {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    @media (min-width: 768px) {
+      .filter-bar {
+        grid-template-columns: 1.6fr 0.7fr 0.8fr auto auto;
+        align-items: center;
+      }
+    }
+
+    .list-summary-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-bottom: 12px;
+    }
+
+    .all-comments-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .pagination-bar {
+      margin-top: 16px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border-soft);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .page-nums {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .page-num-btn {
+      min-width: 34px;
+      height: 34px;
+      padding: 0 8px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .page-num-btn.active {
+      background: var(--primary);
+      color: #ffffff;
+      border-color: var(--primary);
+    }
+
+    /* 중계/프록시 설정 모달 */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: rgba(15, 23, 42, 0.55);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 480px;
+      background: var(--surface);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-lg);
+      padding: 22px;
+      border: 1px solid var(--border-soft);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .modal-title {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 800;
+    }
+
+    .modal-footer {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border-soft);
+    }
+
+    /* 토스트 알림 */
+    .toast-container {
+      position: fixed;
+      right: 16px;
+      bottom: 16px;
+      z-index: 60;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-width: 360px;
+    }
+
+    .toast-item {
+      padding: 11px 14px;
+      border-radius: 10px;
+      background: #0f172a;
+      color: #ffffff;
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: var(--shadow-lg);
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+
+    .toast-success {
+      background: #065f46;
+    }
+
+    .toast-warn {
+      background: #92400e;
+    }
+
+    .toast-error {
+      background: #991b1b;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+  <!-- 상단 헤더 -->
+  <header class="app-header">
+    <div class="container header-inner">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">YT</div>
+        <div>
+          <h1 class="brand-title">유튜브 댓글 수집기</h1>
+          <p class="brand-sub">링크 입력 자동 수집 · 키워드 필터링 · 긍정/중립/부정 감성 분리</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <span id="sourceModeBadge" class="pill">소스: 대기 중</span>
+        <button type="button" id="openBridgeModalBtn" class="btn btn-secondary btn-sm">연결 설정</button>
+        <button type="button" id="clearAllBtn" class="btn btn-danger-ghost btn-sm">초기화</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <!-- 1. 유튜브 URL 입력 및 자동 수집 제어 -->
+    <section class="card" aria-label="유튜브 링크 자동 수집">
+      <div class="auto-collect-grid">
+        <div class="input-group">
+          <div class="label-row">
+            <label for="youtubeUrlInput" class="field-label">유튜브 영상 링크 또는 Video ID</label>
+            <span id="videoIdBadge" class="pill">Video ID: 미입력</span>
+          </div>
+          <input
+            type="text"
+            id="youtubeUrlInput"
+            class="text-input"
+            placeholder="링크를 붙여넣거나 입력하세요 (예: https://www.youtube.com/watch?v=... 또는 youtu.be/...)"
+            autocomplete="off"
+          />
+          <p id="urlStatusText" class="helper-text">유튜브 링크나 Video ID를 입력하거나 붙여넣으면 즉시 Video ID를 추출하고 댓글 수집을 시작합니다.</p>
+          <p id="autoTriggerHintText" class="helper-text">링크를 넣으면 수집이 자동으로 시작되며, API 키가 있으면 공식 Data API v3로 답글까지 수집하고, 실패 시 구체적인 차단/오류 사유를 아래에 표시합니다.</p>
+        </div>
+
+        <div class="input-group">
+          <div class="label-row">
+            <label for="targetModeSelect" class="field-label">수집 대상 수량</label>
+          </div>
+          <div class="target-combo">
+            <select id="targetModeSelect" class="select-input" aria-label="수집 대상 수량 선택">
+              <option value="unlimited" selected>전체 수집 (끝까지)</option>
+              <option value="custom">목표 수량 지정</option>
+            </select>
+            <input
+              type="number"
+              id="customTargetInput"
+              class="num-input hidden"
+              min="1"
+              max="5000"
+              step="1"
+              value="120"
+              aria-label="지정 수집 수량"
+              placeholder="수량"
+            />
+          </div>
+          <p id="targetHelpText" class="helper-text">전체 수집(끝까지) 선택 시 수집 완료 또는 중지 전까지 이어서 수집합니다.</p>
+        </div>
+
+        <div class="action-row">
+          <button type="button" id="recollectBtn" class="btn btn-primary">수집 시작</button>
+          <button type="button" id="stopCollectBtn" class="btn btn-stop hidden">중지</button>
+        </div>
+      </div>
+
+      <div class="sub-options-row">
+        <div class="action-row">
+          <label class="checkbox-label">
+            <input type="checkbox" id="includeRepliesCheckbox" checked />
+            <span>대댓글 포함</span>
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="autoRunOnPasteCheckbox" checked />
+            <span>링크 입력/붙여넣기 시 자동 수집</span>
+          </label>
+        </div>
+        <span id="collectionSummaryInline" class="helper-text">수집된 댓글: 0개</span>
+      </div>
+
+      <!-- 선택적 YouTube Data API v3 키 입력 -->
+      <div class="input-group" style="margin-top: 12px;">
+        <div class="label-row">
+          <label for="youtubeApiKeyInput" class="field-label">YouTube Data API v3 키 (선택 사항)</label>
+          <a
+            href="https://console.cloud.google.com/apis/credentials"
+            target="_blank"
+            rel="noopener noreferrer"
+            style="font-size: 12px; font-weight: 700; color: var(--indigo); text-decoration: none;"
+          >API 키 만들기 ↗</a>
+        </div>
+        <input
+          type="password"
+          id="youtubeApiKeyInput"
+          class="text-input"
+          placeholder="API 키가 있다면 입력해 공식 댓글 스레드 페이지네이션으로 조회합니다"
+          autocomplete="off"
+        />
+        <p id="pipelineHintText" class="helper-text">API 키가 있으면 공식 Data API v3를 우선 사용하고, 없으면 설정된 중계/프록시 또는 공개 중계/InnerTube 조회를 시도합니다.</p>
+        <p id="apiKeyCheckText" class="helper-text">API 키 팁: Google Cloud에서 API 키를 만들 때 HTTP 리퍼러 제한을 걸었다면 현재 웹페이지 주소(예: <code>https://내아이디.github.io/*</code>)가 허용되어 있는지 확인해 주세요. 또한 <strong>YouTube Data API v3</strong>가 해당 프로젝트에서 사용 설정(Enable)되어 있어야 합니다.</p>
+      </div>
+
+      <div id="progressBox" class="progress-box hidden">
+        <div class="progress-meta">
+          <span id="progressStatusLabel">댓글 수집 진행 중...</span>
+          <span id="progressCountLabel">0개</span>
+        </div>
+        <div class="progress-track">
+          <div id="progressBarFill" class="progress-fill"></div>
+        </div>
+      </div>
+
+      <!-- 실제 댓글 조회 실패 안내 및 수동 가져오기 패널 -->
+      <div id="diagnosticBox" class="runtime-note hidden" style="margin-top: 14px;">
+        <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px;">
+          <strong id="diagnosticTitle" style="color: var(--text);">실제 댓글 조회 상태 안내</strong>
+          <button type="button" id="toggleRealImportBtn" class="btn btn-secondary btn-sm">실제 댓글 가져오기 (JSON/CSV/텍스트)</button>
+        </div>
+        <p id="diagnosticReason" style="margin: 6px 0 0;"></p>
+        <div id="apiForbiddenHelper" class="hidden" style="margin-top: 8px; padding: 10px 12px; background: var(--neg-bg); border: 1px solid var(--neg-border); border-radius: 10px; font-size: 12px; color: var(--neg-text);">
+          <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;">
+            <strong>Google Cloud에서 YouTube Data API v3 사용 설정이 필요합니다 (`Permission denied on the service`).</strong>
+            <a
+              href="https://console.cloud.google.com/apis/library/youtube.googleapis.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              style="font-weight: 800; color: var(--neg-text); text-decoration: underline;"
+            >YouTube Data API v3 사용 설정 페이지 열기 ↗</a>
+          </div>
+          <p style="margin: 6px 0 0;">
+            ① 위 링크에서 <strong>API 키를 발급한 것과 동일한 Google Cloud 프로젝트</strong>를 선택했는지 확인하세요. ② <strong>사용 설정(ENABLE)</strong> 버튼을 누른 뒤 1~2분 기다렸다가 다시 수집을 시도해 주세요. ③ API 키 제한에 해당 도메인/출처가 막혀 있다면 <em>API 및 서비스 &gt; 사용자 인증 정보</em>에서 애플리케이션 제한을 확인하세요.
+          </p>
+        </div>
+        <p id="diagnosticChecklist" style="margin: 8px 0 0; font-size: 12px; color: var(--text);">
+          <strong>점검 사항:</strong> ① 영상 댓글 사용 중지(비활성화) 또는 미성년자/비공개 영상 여부 ② API 키 입력 시 <em>YouTube Data API v3 사용 설정</em> 및 <em>HTTP 리퍼러/일일 할당량</em> ③ 브라우저 단독 실행(<code>file://</code>) 시 외부 사이트·중계의 CORS 차단 여부
+        </p>
+
+        <div id="realImportDrawer" class="hidden" style="margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--border); display: flex; flex-direction: column; gap: 10px;">
+          <div class="action-row">
+            <input type="file" id="commentsFileInput" accept=".json,.csv,.txt,.html" class="text-input" style="max-width: 320px; padding: 6px 10px;" />
+            <button type="button" id="closeImportDrawerBtn" class="btn btn-secondary btn-sm">접기</button>
+          </div>
+          <textarea
+            id="rawCommentsImportTextarea"
+            class="text-input"
+            rows="4"
+            placeholder="댓글 JSON 배열/객체, InnerTube 응답, 또는 한 줄에 하나씩 실제 댓글 텍스트를 붙여넣으세요."
+          ></textarea>
+          <div class="action-row">
+            <button type="button" id="applyImportedCommentsBtn" class="btn btn-indigo btn-sm">불러온 댓글 적용</button>
+            <button type="button" id="openLocalServerHelpBtn" class="btn btn-secondary btn-sm">로컬 수집 서버 코드 보기</button>
+          </div>
+          <div id="localServerHelperBox" class="hidden" style="background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px; font-size: 12px; color: var(--text);">
+            <div style="font-weight: 700; margin-bottom: 6px;">브라우저 CORS 우회용 로컬 중계 서버 (Node.js 18+)</div>
+            <p style="margin: 0 0 8px; color: var(--text-muted);">
+              브라우저 직접 호출이 차단될 때 아래 스크립트를 PC에서 실행한 뒤 <strong>연결 설정</strong>의 중계 URL에 <code>http://127.0.0.1:8787/comments</code>를 넣으면 로컬 중계로 댓글을 받아올 수 있습니다.
+            </p>
+            <pre id="localRelaySnippet" style="margin: 0; padding: 10px; background: #0f172a; color: #e2e8f0; border-radius: 8px; overflow-x: auto; font-size: 11px; line-height: 1.45;">// server.mjs (실행: node server.mjs)
+import http from 'node:http';
+
+http.createServer(async (req, res) =&gt; {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  if (req.method === 'OPTIONS') return res.end();
+
+  const u = new URL(req.url, 'http://127.0.0.1:8787');
+  const videoId = (u.searchParams.get('videoId') || '').trim();
+  const apiKey = (u.searchParams.get('apiKey') || process.env.YT_API_KEY || '').trim();
+  if (!/^[a-zA-Z0-9_-]{11}$/.test(videoId)) {
+    res.statusCode = 400;
+    return res.end(JSON.stringify({ error: '유효한 videoId가 필요합니다.' }));
+  }
+  if (!apiKey) {
+    res.statusCode = 400;
+    return res.end(JSON.stringify({ error: '서버에 YT_API_KEY 환경변수 또는 apiKey 쿼리를 전달해 주세요.' }));
+  }
+  const comments = [];
+  let pageToken = '';
+  do {
+    const apiUrl = `https://www.googleapis.com/youtube/v3/commentThreads?part=snippet,replies&amp;videoId=${videoId}&amp;maxResults=100&amp;textFormat=plainText&amp;key=${apiKey}${pageToken ? `&amp;pageToken=${pageToken}` : ''}`;
+    const r = await fetch(apiUrl);
+    const j = await r.json();
+    for (const it of (j.items || [])) {
+      const top = it.snippet?.topLevelComment?.snippet;
+      if (top) comments.push({ id: it.id, author: top.authorDisplayName, text: top.textDisplay, likes: top.likeCount || 0, replies: it.snippet?.totalReplyCount || 0, publishedAt: top.publishedAt || '' });
+    }
+    pageToken = j.nextPageToken || '';
+  } while (pageToken);
+  res.end(JSON.stringify({ videoId, comments }));
+}).listen(8787, () =&gt; console.log('Relay running on http://127.0.0.1:8787/comments'));</pre>
+          </div>
+        </div>
+      </div>
+
+      <p class="runtime-note">
+        실행 안내: 브라우저는 보안 정책(CORS)과 YouTube 봇 검증으로 인해 외부 사이트 댓글을 임의로 긁어오는 요청을 자주 차단합니다. API 키가 있으면 가장 안정적으로 실제 댓글이 수집되며, API 키가 없더라도 공개 중계 경로를 순차 시도하지만 영상·네트워크 상태에 따라 막힐 수 있습니다.
+      </p>
+    </section>
+
+    <!-- 2. 요약 통계 -->
+    <section class="stats-grid" aria-label="수집 및 분류 요약">
+      <div class="stat-card">
+        <div class="stat-label">수집된 실제 댓글</div>
+        <div id="statTotal" class="stat-value">0</div>
+        <div id="statSourceSub" class="stat-sub">대기 중</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">키워드 매칭 댓글</div>
+        <div id="statMatched" class="stat-value" style="color: var(--indigo);">0</div>
+        <div id="statMatchedSub" class="stat-sub">키워드 미입력 시 전체 대상</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">긍정 / 중립 / 부정</div>
+        <div id="statSentimentSplit" class="stat-value" style="font-size: 20px;">0 / 0 / 0</div>
+        <div id="statSentimentRatioText" class="stat-sub">감성 비율 0% / 0% / 0%</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">총 좋아요 / 대댓글</div>
+        <div id="statEngagement" class="stat-value" style="font-size: 20px;">👍 0 · 💬 0</div>
+        <div class="stat-sub">누적 반응 합계</div>
+      </div>
+    </section>
+
+    <!-- 3. 키워드 추출 및 긍정/중립/부정 감성 분리 -->
+    <section class="card" aria-label="키워드 추출 및 감성 분리">
+      <div class="section-header">
+        <div>
+          <h2 class="section-title">키워드 추출 &amp; 긍정 · 중립 · 부정 분리</h2>
+          <p class="section-desc">
+            키워드(쉼표·공백·줄바꿈 구분)를 입력하면 일치 댓글만 뽑아 긍정·중립·부정으로 분류합니다. 각 댓글에서 <strong>긍정 / 중립 / 부정</strong>을 직접 선택해 지정할 수 있습니다.
+          </p>
+        </div>
+
+        <div class="action-row">
+          <button type="button" id="viewBoardBtn" class="btn btn-indigo btn-sm">3열 비교</button>
+          <button type="button" id="viewTabsBtn" class="btn btn-secondary btn-sm">리스트 보기</button>
+        </div>
+      </div>
+
+      <div class="keyword-controls">
+        <div>
+          <div class="label-row" style="margin-bottom: 6px;">
+            <label for="keywordFilterInput" class="field-label">추출 키워드 (쉼표, 공백 또는 줄바꿈 구분)</label>
+            <button type="button" id="clearKeywordsBtn" class="btn btn-secondary btn-sm">초기화</button>
+          </div>
+          <div class="kw-input-row">
+            <input
+              type="text"
+              id="keywordFilterInput"
+              class="text-input"
+              placeholder="예: 좋아요, 설명, 추천, 에러, 실망 (비워 두면 전체 댓글 감성 분류)"
+            />
+            <button type="button" id="extractKeywordsBtn" class="btn btn-indigo">키워드 추출</button>
+          </div>
+
+          <div id="quickKeywordsContainer" class="chip-row" aria-label="추천 및 추출 키워드 칩">
+            <span class="helper-text">빠른 키워드:</span>
+            <button type="button" class="chip-btn quick-kw-btn" data-kw="좋아요">#좋아요</button>
+            <button type="button" class="chip-btn quick-kw-btn" data-kw="최고">#최고</button>
+            <button type="button" class="chip-btn quick-kw-btn" data-kw="추천">#추천</button>
+            <button type="button" class="chip-btn quick-kw-btn" data-kw="에러">#에러</button>
+            <button type="button" class="chip-btn quick-kw-btn" data-kw="실망">#실망</button>
+            <button type="button" class="chip-btn quick-kw-btn" data-kw="별로">#별로</button>
+          </div>
+
+          <div id="activeKeywordsContainer" class="chip-row" style="margin-top: 10px;"></div>
+        </div>
+
+        <div class="options-right-col">
+          <div class="options-top-line">
+            <div>
+              <div class="field-label" style="margin-bottom: 4px;">다중 키워드 조건</div>
+              <div class="mode-toggle-group" role="group" aria-label="다중 키워드 조건">
+                <button type="button" id="logicOrBtn" class="mode-toggle-btn active">OR</button>
+                <button type="button" id="logicAndBtn" class="mode-toggle-btn">AND</button>
+              </div>
+            </div>
+
+            <label class="checkbox-label" style="margin-top: 14px;">
+              <input type="checkbox" id="caseSensitiveCheckbox" />
+              <span>대소문자 구분</span>
+            </label>
+
+            <div style="min-width: 135px;">
+              <label for="sentimentSortSelect" class="field-label" style="display: block; margin-bottom: 4px;">정렬</label>
+              <select id="sentimentSortSelect" class="select-input" style="padding: 7px 10px; font-size: 12px;">
+                <option value="likes">좋아요 많은순</option>
+                <option value="score">감성 점수순</option>
+                <option value="newest">최신순</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="action-row" style="margin-top: 4px;">
+            <button type="button" class="btn btn-secondary btn-sm sentiment-export-btn" data-sentiment="all" data-format="csv">분류 CSV</button>
+            <button type="button" class="btn btn-secondary btn-sm sentiment-export-btn" data-sentiment="all" data-format="json">분류 JSON</button>
+            <button type="button" class="btn btn-secondary btn-sm sentiment-export-btn" data-sentiment="positive" data-format="csv">긍정 CSV</button>
+            <button type="button" class="btn btn-secondary btn-sm sentiment-export-btn" data-sentiment="negative" data-format="csv">부정 CSV</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 긍정 / 중립 / 부정 비율 막대 -->
+      <div class="sentiment-summary-bar">
+        <div class="sentiment-counts-line">
+          <div class="sentiment-badges-inline">
+            <span style="color: var(--pos-text);">긍정: <strong id="posCountText">0</strong>개 (<span id="posPctText">0%</span>)</span>
+            <span style="color: var(--neu-text);">중립: <strong id="neuCountText">0</strong>개 (<span id="neuPctText">0%</span>)</span>
+            <span style="color: var(--neg-text);">부정: <strong id="negCountText">0</strong>개 (<span id="negPctText">0%</span>)</span>
+          </div>
+          <span id="sentimentScopeCaption" class="helper-text">대상 댓글: 0개</span>
+        </div>
+        <div class="ratio-track">
+          <div id="ratioBarPos" class="ratio-pos" style="width: 0%;"></div>
+          <div id="ratioBarNeu" class="ratio-neu" style="width: 0%;"></div>
+          <div id="ratioBarNeg" class="ratio-neg" style="width: 0%;"></div>
+        </div>
+      </div>
+
+      <!-- 리스트 보기 감성 필터 탭 -->
+      <div id="sentimentFilterTabs" class="tab-bar hidden" role="tablist" aria-label="감성 필터 탭">
+        <button type="button" class="filter-tab-btn active" data-tab="all">전체 (<span id="tabAllCount">0</span>)</button>
+        <button type="button" class="filter-tab-btn" data-tab="positive">긍정 (<span id="tabPosCount">0</span>)</button>
+        <button type="button" class="filter-tab-btn" data-tab="neutral">중립 (<span id="tabNeuCount">0</span>)</button>
+        <button type="button" class="filter-tab-btn" data-tab="negative">부정 (<span id="tabNegCount">0</span>)</button>
+      </div>
+
+      <!-- 3열 비교 보드 -->
+      <div id="sentimentBoardView" class="board-3col">
+        <div class="sentiment-col col-positive">
+          <div class="col-header">
+            <span>긍정</span>
+            <span id="colPosBadge" class="col-count-badge">0</span>
+          </div>
+          <div id="colPosList" class="col-body"></div>
+        </div>
+
+        <div class="sentiment-col col-neutral">
+          <div class="col-header">
+            <span>중립</span>
+            <span id="colNeuBadge" class="col-count-badge">0</span>
+          </div>
+          <div id="colNeuList" class="col-body"></div>
+        </div>
+
+        <div class="sentiment-col col-negative">
+          <div class="col-header">
+            <span>부정</span>
+            <span id="colNegBadge" class="col-count-badge">0</span>
+          </div>
+          <div id="colNegList" class="col-body"></div>
+        </div>
+      </div>
+
+      <!-- 리스트 보기 -->
+      <div id="sentimentTabsListView" class="tabs-list-view hidden"></div>
+    </section>
+
+    <!-- 4. 전체 수집 댓글 목록 및 내보내기 -->
+    <section class="card" aria-label="전체 수집 댓글 목록 및 내보내기">
+      <div class="section-header">
+        <div>
+          <h2 class="section-title">수집된 전체 댓글 목록 &amp; 내보내기</h2>
+          <p class="section-desc">
+            검색, 최소 좋아요, 대댓글 유무, 정렬 조건을 적용해 확인하고 UTF-8 BOM CSV·JSON·클립보드로 내보낼 수 있습니다.
+          </p>
+        </div>
+        <div class="action-row">
+          <button type="button" id="exportCsvBtn" class="btn btn-success btn-sm" disabled>CSV 다운로드</button>
+          <button type="button" id="exportJsonBtn" class="btn btn-secondary btn-sm" disabled>JSON 다운로드</button>
+          <button type="button" id="copyListBtn" class="btn btn-secondary btn-sm" disabled>클립보드 복사</button>
+        </div>
+      </div>
+
+      <div class="filter-bar">
+        <input
+          type="search"
+          id="listSearchInput"
+          class="text-input"
+          placeholder="작성자 또는 댓글 내용 검색..."
+        />
+        <input
+          type="number"
+          id="minLikesInput"
+          class="num-input"
+          min="0"
+          step="1"
+          value="0"
+          aria-label="최소 좋아요"
+          placeholder="최소 좋아요"
+        />
+        <select id="listSortSelect" class="select-input" aria-label="전체 댓글 정렬">
+          <option value="likes">좋아요 많은순</option>
+          <option value="newest">최신순</option>
+          <option value="oldest">오래된순</option>
+          <option value="replies">대댓글 많은순</option>
+        </select>
+        <label class="checkbox-label">
+          <input type="checkbox" id="hasRepliesCheckbox" />
+          <span>대댓글 포함만</span>
+        </label>
+        <button type="button" id="resetListFilterBtn" class="btn btn-secondary btn-sm">필터 초기화</button>
+      </div>
+
+      <div class="list-summary-row">
+        <span id="listCountCaption">표시 댓글: 0개</span>
+        <span id="pageIndicator">0 / 0 페이지</span>
+      </div>
+
+      <div id="allCommentsContainer" class="all-comments-stack"></div>
+
+      <div id="paginationBar" class="pagination-bar hidden">
+        <button type="button" id="prevPageBtn" class="btn btn-secondary btn-sm">이전</button>
+        <div id="pageButtonsContainer" class="page-nums"></div>
+        <button type="button" id="nextPageBtn" class="btn btn-secondary btn-sm">다음</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- 중계/프록시 설정 모달 -->
+  <div id="bridgeModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="bridgeModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="bridgeModalTitle" class="modal-title">중계 / 프록시 엔드포인트 설정</h2>
+        <button type="button" id="closeBridgeModalBtn" class="btn btn-secondary btn-sm">닫기</button>
+      </div>
+      <p class="helper-text">
+        CORS를 허용하는 자체 로컬/서버 중계 엔드포인트(예: <code>http://127.0.0.1:8787/comments</code>) 또는 프록시 접두사를 입력하면 실제 댓글 조회 시 먼저 시도합니다.
+      </p>
+      <div class="input-group">
+        <label for="bridgeEndpointInput" class="field-label">로컬/서버 중계 엔드포인트 URL (선택)</label>
+        <input
+          type="url"
+          id="bridgeEndpointInput"
+          class="text-input"
+          placeholder="http://127.0.0.1:8787/comments"
+        />
+      </div>
+      <div class="input-group">
+        <label for="corsProxyInput" class="field-label">CORS 릴레이/프록시 접두사 URL (선택)</label>
+        <input
+          type="text"
+          id="corsProxyInput"
+          class="text-input"
+          placeholder="예: https://your-proxy.example.com/?url="
+        />
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="resetBridgeBtn" class="btn btn-secondary btn-sm">초기화</button>
+        <button type="button" id="saveBridgeBtn" class="btn btn-indigo btn-sm">저장 후 재시도</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      var PAGE_SIZE = 15;
+      var DEFAULT_WEB_CLIENT_VERSION = '2.20260501.01.00';
+
+      // 애플리케이션 중앙 상태
+      var state = {
+        videoId: '',
+        videoUrl: '',
+        apiKey: '',
+        sourceType: 'none', // 'api' | 'innertube' | 'bridge' | 'imported' | 'none'
+        comments: [],
+        filteredList: [],
+        currentPage: 1,
+        isCollecting: false,
+        stopRequested: false,
+        collectionRunId: 0,
+        keywordsRaw: '',
+        logicMode: 'OR',
+        caseSensitive: false,
+        viewMode: 'board', // 'board' | 'tabs'
+        activeTab: 'all',
+        sentimentSort: 'likes',
+        manualSentiments: {},
+        bridgeEndpoint: '',
+        corsProxy: '',
+        debounceTimer: null
+      };
+
+      // 한국어 및 일반 감성 가중치 사전
+      var POSITIVE_TERMS = [
+        { term: '좋아요', weight: 1.9 },
+        { term: '최고', weight: 2.4 },
+        { term: '유익', weight: 2.1 },
+        { term: '도움', weight: 1.8 },
+        { term: '완벽', weight: 2.3 },
+        { term: '추천', weight: 1.9 },
+        { term: '감사', weight: 1.9 },
+        { term: '고마워', weight: 1.9 },
+        { term: '고맙', weight: 1.9 },
+        { term: '친절', weight: 1.7 },
+        { term: '명쾌', weight: 2.0 },
+        { term: '깔끔', weight: 1.7 },
+        { term: '훌륭', weight: 2.1 },
+        { term: '대박', weight: 2.0 },
+        { term: '재밌', weight: 1.8 },
+        { term: '재미있', weight: 1.8 },
+        { term: '멋져', weight: 1.9 },
+        { term: '만족', weight: 1.9 },
+        { term: '편리', weight: 1.6 },
+        { term: '이해됐', weight: 1.4 },
+        { term: '이해 잘', weight: 1.6 },
+        { term: 'great', weight: 1.8 },
+        { term: 'awesome', weight: 2.1 },
+        { term: 'helpful', weight: 1.8 },
+        { term: 'love', weight: 1.9 },
+        { term: 'good', weight: 1.5 }
+      ];
+
+      var NEGATIVE_TERMS = [
+        { term: '최악', weight: -2.5 },
+        { term: '별로', weight: -1.8 },
+        { term: '실망', weight: -2.1 },
+        { term: '에러', weight: -1.9 },
+        { term: '오류', weight: -1.9 },
+        { term: '버그', weight: -1.9 },
+        { term: '느리', weight: -1.6 },
+        { term: '불편', weight: -1.8 },
+        { term: '불만', weight: -2.0 },
+        { term: '어렵', weight: -1.3 },
+        { term: '안됨', weight: -1.9 },
+        { term: '안 돼', weight: -1.9 },
+        { term: '못하', weight: -1.5 },
+        { term: '짜증', weight: -2.1 },
+        { term: '화나', weight: -2.2 },
+        { term: '시간낭비', weight: -2.4 },
+        { term: '다시는', weight: -2.1 },
+        { term: '아쉬', weight: -1.3 },
+        { term: '문제', weight: -1.3 },
+        { term: '비싸', weight: -1.3 },
+        { term: 'bad', weight: -1.8 },
+        { term: 'worst', weight: -2.4 },
+        { term: 'bug', weight: -1.7 },
+        { term: 'error', weight: -1.7 },
+        { term: 'disappointed', weight: -2.0 }
+      ];
+
+      var NEGATION_WORDS = ['안 ', '안해', '안돼', '못 ', '못해', '전혀 ', '별로 ', 'not ', 'never ', 'no '];
+      var INTENSIFIER_WORDS = ['너무', '진짜', '정말', '완전', '매우', '엄청', '아주', 'so ', 'very ', 'super '];
+      var POSITIVE_EMOJIS = ['👍', '❤️', '💖', '🔥', '👏', '😊', '😄', '😍', '🎉', '✨', '💯'];
+      var NEGATIVE_EMOJIS = ['👎', '😡', '🤬', '😭', '😢', '😞', '😒', '💢', '🤮'];
+
+      var dom = {};
+
+      // DOM 요소 참조 캐싱
+      function cacheElements() {
+        var ids = [
+          'sourceModeBadge', 'toggleRealImportBtn', 'openBridgeModalBtn', 'clearAllBtn',
+          'youtubeUrlInput', 'videoIdBadge', 'urlStatusText', 'targetModeSelect',
+          'customTargetInput', 'targetHelpText', 'recollectBtn', 'stopCollectBtn',
+          'youtubeApiKeyInput', 'pipelineHintText', 'apiKeyCheckText', 'includeRepliesCheckbox',
+          'autoRunOnPasteCheckbox', 'collectionSummaryInline', 'progressBox',
+          'progressStatusLabel', 'progressCountLabel', 'progressBarFill',
+          'diagnosticBox', 'diagnosticTitle', 'diagnosticReason', 'apiForbiddenHelper', 'realImportDrawer',
+          'commentsFileInput', 'rawCommentsImportTextarea', 'applyImportedCommentsBtn',
+          'closeImportDrawerBtn', 'openLocalServerHelpBtn', 'localServerHelperBox',
+          'statTotal', 'statSourceSub', 'statMatched', 'statMatchedSub',
+          'statSentimentSplit', 'statSentimentRatioText',
+          'statEngagement', 'viewBoardBtn', 'viewTabsBtn', 'keywordFilterInput',
+          'clearKeywordsBtn', 'extractKeywordsBtn', 'quickKeywordsContainer',
+          'activeKeywordsContainer', 'logicOrBtn', 'logicAndBtn',
+          'caseSensitiveCheckbox', 'sentimentSortSelect', 'posCountText',
+          'posPctText', 'neuCountText', 'neuPctText', 'negCountText', 'negPctText',
+          'sentimentScopeCaption', 'ratioBarPos', 'ratioBarNeu', 'ratioBarNeg',
+          'sentimentFilterTabs', 'tabAllCount', 'tabPosCount', 'tabNeuCount',
+          'tabNegCount', 'colPosBadge', 'colNeuBadge', 'colNegBadge', 'colPosList',
+          'colNeuList', 'colNegList', 'sentimentBoardView', 'sentimentTabsListView',
+          'exportCsvBtn', 'exportJsonBtn', 'copyListBtn', 'listSearchInput',
+          'minLikesInput', 'listSortSelect', 'hasRepliesCheckbox',
+          'resetListFilterBtn', 'listCountCaption', 'pageIndicator',
+          'allCommentsContainer', 'paginationBar', 'prevPageBtn',
+          'pageButtonsContainer', 'nextPageBtn', 'bridgeModal',
+          'closeBridgeModalBtn', 'bridgeEndpointInput', 'corsProxyInput',
+          'resetBridgeBtn', 'saveBridgeBtn', 'toastContainer'
+        ];
+        for (var i = 0; i < ids.length; i++) {
+          dom[ids[i]] = document.getElementById(ids[i]);
+        }
+      }
+
+      // 토스트 알림 표시
+      function showToast(message, kind) {
+        if (!dom.toastContainer) return;
+        var el = document.createElement('div');
+        el.className = 'toast-item' + (kind ? ' toast-' + kind : '');
+        el.textContent = message;
+        dom.toastContainer.appendChild(el);
+        setTimeout(function () {
+          el.style.opacity = '0';
+          el.style.transform = 'translateY(8px)';
+          setTimeout(function () {
+            if (el.parentNode) el.parentNode.removeChild(el);
+          }, 220);
+        }, 3200);
+      }
+
+      function escapeHtml(str) {
+        return String(str == null ? '' : str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function formatDate(isoStr) {
+        if (!isoStr) return '';
+        var d = new Date(isoStr);
+        if (isNaN(d.getTime())) return String(isoStr);
+        return d.toLocaleString('ko-KR', {
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit'
+        });
+      }
+
+      // 유튜브 URL 또는 11자 Video ID 파싱
+      function parseYoutubeInput(raw) {
+        var trimmed = (raw || '').trim();
+        if (!trimmed) {
+          return {
+            valid: false,
+            id: '',
+            message: '유튜브 링크나 11자리 Video ID를 입력하거나 붙여넣으면 자동으로 Video ID를 감지하고 실제 댓글 수집을 시도합니다.'
+          };
+        }
+
+        if (/^[a-zA-Z0-9_-]{11}$/.test(trimmed)) {
+          return { valid: true, id: trimmed, message: 'Video ID 감지 완료: ' + trimmed };
+        }
+
+        var normalized = trimmed;
+        if (!/^https?:\/\//i.test(normalized)) {
+          normalized = 'https://' + normalized;
+        }
+
+        try {
+          var parsed = new URL(normalized);
+          var host = parsed.hostname.replace(/^www\./i, '').replace(/^m\./i, '').replace(/^music\./i, '').toLowerCase();
+          var id = '';
+
+          if (host === 'youtu.be') {
+            id = (parsed.pathname.split('/').filter(Boolean)[0] || '').trim();
+          } else if (host === 'youtube.com' || host.indexOf('.youtube.com') !== -1 || host === 'youtube-nocookie.com') {
+            id = (parsed.searchParams.get('v') || '').trim();
+            if (!id) {
+              var segs = parsed.pathname.split('/').filter(Boolean);
+              if (segs.length >= 2 && (segs[0] === 'shorts' || segs[0] === 'live' || segs[0] === 'embed' || segs[0] === 'v')) {
+                id = segs[1].trim();
+              }
+            }
+          }
+
+          if (/^[a-zA-Z0-9_-]{11}$/.test(id)) {
+            return { valid: true, id: id, message: 'Video ID 감지 완료: ' + id };
+          }
+          return { valid: false, id: '', message: '유효한 유튜브 Video ID(11자)를 찾지 못했습니다.' };
+        } catch (err) {
+          return { valid: false, id: '', message: '유효한 유튜브 링크 형식이 아닙니다.' };
+        }
+      }
+
+      function updateVideoBadge(info, hasInput) {
+        if (!dom.videoIdBadge || !dom.urlStatusText) return;
+        if (info.valid) {
+          state.videoId = info.id;
+          dom.videoIdBadge.textContent = 'Video ID: ' + info.id;
+          dom.videoIdBadge.className = 'pill pill-ok';
+          dom.urlStatusText.textContent = info.message;
+          dom.urlStatusText.className = 'helper-text helper-ok';
+        } else {
+          state.videoId = '';
+          dom.videoIdBadge.textContent = hasInput ? 'Video ID: 미확인' : 'Video ID: 미입력';
+          dom.videoIdBadge.className = hasInput ? 'pill pill-warn' : 'pill';
+          dom.urlStatusText.textContent = info.message;
+          dom.urlStatusText.className = hasInput ? 'helper-text helper-warn' : 'helper-text';
+        }
+      }
+
+      function updateSourceBadge() {
+        if (!dom.sourceModeBadge || !dom.statSourceSub) return;
+        if (state.sourceType === 'api') {
+          dom.sourceModeBadge.textContent = '소스: YouTube Data API v3';
+          dom.sourceModeBadge.className = 'pill pill-ok';
+          dom.statSourceSub.textContent = '공식 API 실제 댓글';
+        } else if (state.sourceType === 'innertube') {
+          dom.sourceModeBadge.textContent = '소스: InnerTube 직접 조회';
+          dom.sourceModeBadge.className = 'pill pill-ok';
+          dom.statSourceSub.textContent = 'InnerTube 실제 댓글';
+        } else if (state.sourceType === 'bridge') {
+          dom.sourceModeBadge.textContent = '소스: 중계/프록시 응답';
+          dom.sourceModeBadge.className = 'pill pill-live';
+          dom.statSourceSub.textContent = '중계 엔드포인트 실제 댓글';
+        } else if (state.sourceType === 'imported') {
+          dom.sourceModeBadge.textContent = '소스: 가져오기 데이터';
+          dom.sourceModeBadge.className = 'pill pill-live';
+          dom.statSourceSub.textContent = '사용자 불러오기 데이터';
+        } else {
+          dom.sourceModeBadge.textContent = '소스: 대기 중';
+          dom.sourceModeBadge.className = 'pill';
+          dom.statSourceSub.textContent = '수집된 실제 댓글 없음';
+        }
+      }
+
+      function normalizeCommentItem(raw, idx, videoId) {
+        if (!raw || typeof raw !== 'object') return null;
+        var textVal = String(raw.text != null ? raw.text : (raw.textDisplay != null ? raw.textDisplay : (raw.comment != null ? raw.comment : (raw.content != null ? raw.content : '')))).trim();
+        if (!textVal) return null;
+
+        var likesNum = Number(raw.likes != null ? raw.likes : (raw.likeCount != null ? raw.likeCount : 0));
+        var repliesNum = Number(raw.replies != null ? raw.replies : (raw.replyCount != null ? raw.replyCount : 0));
+
+        return {
+          id: String(raw.id || ('c_' + videoId + '_' + idx + '_' + Math.random().toString(36).slice(2, 7))),
+          videoId: String(raw.videoId || videoId || state.videoId || ''),
+          author: String(raw.author || raw.authorDisplayName || ('작성자_' + (idx + 1))).trim(),
+          text: textVal,
+          likes: isFinite(likesNum) && likesNum >= 0 ? Math.floor(likesNum) : 0,
+          replies: isFinite(repliesNum) && repliesNum >= 0 ? Math.floor(repliesNum) : 0,
+          publishedAt: String(raw.publishedAt || raw.publishedTimeText || '')
+        };
+      }
+
+      function stripHtmlTags(htmlStr) {
+        if (!htmlStr) return '';
+        var tmp = document.createElement('div');
+        tmp.innerHTML = String(htmlStr);
+        return (tmp.textContent || tmp.innerText || '').trim();
+      }
+
+      function getTargetConfig() {
+        var mode = dom.targetModeSelect ? dom.targetModeSelect.value : 'unlimited';
+        if (mode === 'custom') {
+          var parsed = Math.floor(Number(dom.customTargetInput ? dom.customTargetInput.value : 120));
+          var limit = isFinite(parsed) && parsed > 0 ? parsed : 200;
+          return { unlimited: false, maxCount: limit };
+        }
+        return { unlimited: true, maxCount: Infinity };
+      }
+
+      function buildInnerTubeContext() {
+        return {
+          client: {
+            clientName: 'WEB',
+            clientVersion: DEFAULT_WEB_CLIENT_VERSION,
+            hl: 'ko',
+            gl: 'KR'
+          }
+        };
+      }
+
+      // YouTube Data API v3 댓글 및 대댓글 페이지네이션 수집
+      async function fetchViaYouTubeDataApi(videoId, apiKey, includeReplies, targetCfg, runId, onProgress) {
+        var collected = [];
+        var seenIds = {};
+        var pageToken = '';
+        var pageNum = 0;
+
+        async function fetchAllRepliesForParent(parentId, currentTotal) {
+          var repliesOut = [];
+          var replyPageToken = '';
+          do {
+            if (state.stopRequested || runId !== state.collectionRunId) break;
+            if (!targetCfg.unlimited && (currentTotal + repliesOut.length) >= targetCfg.maxCount) break;
+
+            var rUrl = 'https://www.googleapis.com/youtube/v3/comments' +
+              '?part=snippet' +
+              '&parentId=' + encodeURIComponent(parentId) +
+              '&maxResults=100' +
+              '&textFormat=plainText' +
+              '&key=' + encodeURIComponent(apiKey) +
+              (replyPageToken ? '&pageToken=' + encodeURIComponent(replyPageToken) : '');
+
+            var rRes = await fetch(rUrl);
+            var rJson = null;
+            try {
+              rJson = await rRes.json();
+            } catch (e) {
+              rJson = null;
+            }
+            if (!rRes.ok) {
+              break;
+            }
+
+            var rItems = Array.isArray(rJson && rJson.items) ? rJson.items : [];
+            for (var k = 0; k < rItems.length; k++) {
+              if (state.stopRequested || runId !== state.collectionRunId) break;
+              if (!targetCfg.unlimited && (currentTotal + repliesOut.length) >= targetCfg.maxCount) break;
+
+              var repObj = rItems[k];
+              var repId = repObj && repObj.id ? String(repObj.id) : (parentId + '_r_' + k);
+              var repSnip = (repObj && repObj.snippet) || {};
+              var repText = String(repSnip.textDisplay || '').trim();
+              if (repText && !seenIds[repId]) {
+                seenIds[repId] = true;
+                repliesOut.push({
+                  id: repId,
+                  videoId: videoId,
+                  author: String(repSnip.authorDisplayName || '답글 작성자'),
+                  text: repText,
+                  likes: Number(repSnip.likeCount) || 0,
+                  replies: 0,
+                  publishedAt: String(repSnip.publishedAt || '')
+                });
+              }
+            }
+            replyPageToken = (rJson && rJson.nextPageToken) ? String(rJson.nextPageToken) : '';
+          } while (replyPageToken);
+
+          return repliesOut;
+        }
+
+        while (true) {
+          if (state.stopRequested || runId !== state.collectionRunId) {
+            return { ok: collected.length > 0, comments: collected, error: null, stopped: true };
+          }
+          if (!targetCfg.unlimited && collected.length >= targetCfg.maxCount) {
+            break;
+          }
+
+          pageNum += 1;
+          var remaining = targetCfg.unlimited ? 100 : Math.min(100, Math.max(1, targetCfg.maxCount - collected.length));
+          var url = 'https://www.googleapis.com/youtube/v3/commentThreads' +
+            '?part=snippet' + (includeReplies ? ',replies' : '') +
+            '&videoId=' + encodeURIComponent(videoId) +
+            '&maxResults=' + remaining +
+            '&textFormat=plainText' +
+            '&key=' + encodeURIComponent(apiKey) +
+            (pageToken ? '&pageToken=' + encodeURIComponent(pageToken) : '');
+
+          var res;
+          try {
+            res = await fetch(url);
+          } catch (netErr) {
+            var netMsg = (netErr && netErr.message) ? netErr.message : '네트워크 요청 실패';
+            return {
+              ok: collected.length > 0,
+              comments: collected,
+              error: 'YouTube Data API v3 네트워크 연결 실패 (' + netMsg + '). 인터넷 연결 또는 브라우저 확장/방화벽 차단을 확인해 주세요.',
+              stopped: false
+            };
+          }
+
+          var data = null;
+          try {
+            data = await res.json();
+          } catch (parseErr) {
+            data = null;
+          }
+
+          if (!res.ok) {
+            var reasonCode = (data && data.error && Array.isArray(data.error.errors) && data.error.errors[0] && data.error.errors[0].reason)
+              ? (' [' + data.error.errors[0].reason + ']')
+              : '';
+            var apiMsg = (data && data.error && data.error.message)
+              ? (data.error.message + reasonCode)
+              : ('YouTube Data API 요청 실패 (HTTP ' + res.status + ')');
+            return { ok: collected.length > 0, comments: collected, error: apiMsg, stopped: false };
+          }
+
+          var items = Array.isArray(data && data.items) ? data.items : [];
+          for (var i = 0; i < items.length; i++) {
+            if (state.stopRequested || runId !== state.collectionRunId) break;
+            if (!targetCfg.unlimited && collected.length >= targetCfg.maxCount) break;
+
+            var thread = items[i];
+            var topCommentObj = thread && thread.snippet && thread.snippet.topLevelComment;
+            var topSnippet = topCommentObj && topCommentObj.snippet;
+            var topCommentId = (topCommentObj && topCommentObj.id) || (thread && thread.id) || ('api_' + pageNum + '_' + i);
+            var totalReplyCount = Number(thread && thread.snippet && thread.snippet.totalReplyCount) || 0;
+
+            if (topSnippet && !seenIds[topCommentId]) {
+              seenIds[topCommentId] = true;
+              collected.push({
+                id: String(topCommentId),
+                videoId: videoId,
+                author: String(topSnippet.authorDisplayName || '작성자'),
+                text: String(topSnippet.textDisplay || '').trim(),
+                likes: Number(topSnippet.likeCount) || 0,
+                replies: totalReplyCount,
+                publishedAt: String(topSnippet.publishedAt || '')
+              });
+            }
+
+            if (includeReplies && totalReplyCount > 0) {
+              var inlineReplies = (thread && thread.replies && Array.isArray(thread.replies.comments)) ? thread.replies.comments : [];
+              for (var r = 0; r < inlineReplies.length; r++) {
+                if (state.stopRequested || runId !== state.collectionRunId) break;
+                if (!targetCfg.unlimited && collected.length >= targetCfg.maxCount) break;
+
+                var repObj = inlineReplies[r];
+                var repId = repObj.id || (topCommentId + '_rep_' + r);
+                var repSnip = repObj.snippet || {};
+                var repText = String(repSnip.textDisplay || '').trim();
+                if (repText && !seenIds[repId]) {
+                  seenIds[repId] = true;
+                  collected.push({
+                    id: String(repId),
+                    videoId: videoId,
+                    author: String(repSnip.authorDisplayName || '답글 작성자'),
+                    text: repText,
+                    likes: Number(repSnip.likeCount) || 0,
+                    replies: 0,
+                    publishedAt: String(repSnip.publishedAt || '')
+                  });
+                }
+              }
+
+              if (totalReplyCount > inlineReplies.length && (!targetCfg.unlimited ? collected.length < targetCfg.maxCount : true)) {
+                var extraReplies = await fetchAllRepliesForParent(String(topCommentId), collected.length);
+                for (var ex = 0; ex < extraReplies.length; ex++) {
+                  if (!targetCfg.unlimited && collected.length >= targetCfg.maxCount) break;
+                  if (!seenIds[extraReplies[ex].id]) {
+                    seenIds[extraReplies[ex].id] = true;
+                    collected.push(extraReplies[ex]);
+                  }
+                }
+              }
+            }
+          }
+
+          onProgress(collected, 'YouTube Data API v3 ' + pageNum + '페이지 수집 중...');
+          pageToken = (data && data.nextPageToken) ? String(data.nextPageToken) : '';
+          if (!pageToken || items.length === 0) {
+            break;
+          }
+        }
+
+        if (!targetCfg.unlimited && collected.length > targetCfg.maxCount) {
+          collected = collected.slice(0, targetCfg.maxCount);
+        }
+
+        return {
+          ok: collected.length > 0,
+          comments: collected,
+          error: collected.length === 0 ? 'API 응답이 정상(200)이지만 해당 영상에 공개된 댓글이 없습니다. (댓글 사용 중지 또는 댓글 0개 영상일 수 있습니다.)' : null,
+          stopped: state.stopRequested
+        };
+      }
+
+      function findContinuationTokens(node, found) {
+        if (!node || typeof node !== 'object' || found.length > 25) return;
+        if (typeof node.continuation === 'string' && node.continuation.length > 10) {
+          if (found.indexOf(node.continuation) === -1) found.push(node.continuation);
+        }
+        if (node.continuationEndpoint && node.continuationEndpoint.continuationCommand && node.continuationEndpoint.continuationCommand.token) {
+          var tok = String(node.continuationEndpoint.continuationCommand.token);
+          if (found.indexOf(tok) === -1) found.push(tok);
+        }
+        if (Array.isArray(node)) {
+          for (var i = 0; i < node.length; i++) findContinuationTokens(node[i], found);
+        } else {
+          var keys = Object.keys(node);
+          for (var k = 0; k < keys.length; k++) findContinuationTokens(node[keys[k]], found);
+        }
+      }
+
+      function extractInnerTubeCommentsFromTree(node, videoId, seenIds, out) {
+        if (!node || typeof node !== 'object') return;
+
+        if (node.commentRenderer && node.commentRenderer.contentText) {
+          var runs = node.commentRenderer.contentText.runs || [];
+          var text = runs.map(function (r) { return r.text || ''; }).join('').trim() || String(node.commentRenderer.contentText.simpleText || '').trim();
+          var author = (node.commentRenderer.authorText && (node.commentRenderer.authorText.simpleText || (node.commentRenderer.authorText.runs && node.commentRenderer.authorText.runs.map(function (x) { return x.text || ''; }).join('')))) || '작성자';
+          var cid = String(node.commentRenderer.commentId || ('it_' + out.length + '_' + text.slice(0, 12)));
+          var likes = Number(node.commentRenderer.likeCount) || 0;
+          var replies = Number(node.commentRenderer.replyCount) || 0;
+          var pub = (node.commentRenderer.publishedTimeText && (node.commentRenderer.publishedTimeText.simpleText || (node.commentRenderer.publishedTimeText.runs && node.commentRenderer.publishedTimeText.runs.map(function (x) { return x.text || ''; }).join('')))) || '';
+
+          if (text && !seenIds[cid]) {
+            seenIds[cid] = true;
+            out.push({
+              id: cid,
+              videoId: videoId,
+              author: String(author).trim(),
+              text: text,
+              likes: likes,
+              replies: replies,
+              publishedAt: String(pub).trim()
+            });
+          }
+          return;
+        }
+
+        if (Array.isArray(node)) {
+          for (var i = 0; i < node.length; i++) extractInnerTubeCommentsFromTree(node[i], videoId, seenIds, out);
+        } else {
+          var keys = Object.keys(node);
+          for (var k = 0; k < keys.length; k++) extractInnerTubeCommentsFromTree(node[keys[k]], videoId, seenIds, out);
+        }
+      }
+
+      function extractYtInitialDataFromHtml(htmlText) {
+        var markers = ['var ytInitialData = ', 'ytInitialData = '];
+        for (var m = 0; m < markers.length; m++) {
+          var idx = htmlText.indexOf(markers[m]);
+          if (idx === -1) continue;
+          var start = htmlText.indexOf('{', idx);
+          if (start === -1) continue;
+          var depth = 0;
+          var inStr = false;
+          var esc = false;
+          for (var i = start; i < htmlText.length; i++) {
+            var ch = htmlText.charAt(i);
+            if (esc) { esc = false; continue; }
+            if (ch === '\\') { esc = true; continue; }
+            if (ch === '"') { inStr = !inStr; continue; }
+            if (!inStr) {
+              if (ch === '{') depth++;
+              else if (ch === '}') {
+                depth--;
+                if (depth === 0) {
+                  try {
+                    return JSON.parse(htmlText.slice(start, i + 1));
+                  } catch (e) {
+                    return null;
+                  }
+                }
+              }
+            }
+          }
+        }
+        return null;
+      }
+
+      async function callInnerTubeEndpoint(url, bodyObj) {
+        var res = await fetch(url, {
+          method: 'POST',
+          mode: 'cors',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(bodyObj)
+        });
+        if (!res.ok) {
+          throw new Error('HTTP ' + res.status);
+        }
+        return await res.json();
+      }
+
+      async function fetchHtmlViaPublicRelay(targetUrl, runId) {
+        var relays = [
+          function (u) { return 'https://api.allorigins.win/raw?url=' + encodeURIComponent(u); },
+          function (u) { return 'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(u); },
+          function (u) { return 'https://corsproxy.io/?' + encodeURIComponent(u); }
+        ];
+
+        for (var i = 0; i < relays.length; i++) {
+          if (state.stopRequested || runId !== state.collectionRunId) return '';
+          try {
+            var relayUrl = relays[i](targetUrl);
+            var res = await fetch(relayUrl, { method: 'GET' });
+            if (!res.ok) continue;
+            var txt = await res.text();
+            if (txt && txt.length > 500) {
+              return txt;
+            }
+          } catch (err) {
+            // 다음 공개 릴레이 시도
+          }
+        }
+        return '';
+      }
+
+      async function fetchViaInnerTubeDirect(videoId, targetCfg, runId, onProgress) {
+        var collected = [];
+        var seenIds = {};
+        var tokens = [];
+        var lastError = null;
+
+        try {
+          var watchRes = await fetch('https://www.youtube.com/watch?v=' + encodeURIComponent(videoId), {
+            method: 'GET',
+            mode: 'cors'
+          });
+          if (watchRes.ok) {
+            var html = await watchRes.text();
+            var initialData = extractYtInitialDataFromHtml(html);
+            if (initialData) {
+              extractInnerTubeCommentsFromTree(initialData, videoId, seenIds, collected);
+              findContinuationTokens(initialData, tokens);
+            }
+          }
+        } catch (watchErr) {
+          lastError = watchErr && watchErr.message ? watchErr.message : '워치 페이지 직접 접근 차단(CORS)';
+        }
+
+        if (collected.length === 0 && tokens.length === 0 && !state.stopRequested && runId === state.collectionRunId) {
+          onProgress(collected, '공개 중계 경로로 영상 페이지 조회 중...');
+          var relayHtml = await fetchHtmlViaPublicRelay('https://www.youtube.com/watch?v=' + encodeURIComponent(videoId), runId);
+          if (relayHtml) {
+            var relayInit = extractYtInitialDataFromHtml(relayHtml);
+            if (relayInit) {
+              extractInnerTubeCommentsFromTree(relayInit, videoId, seenIds, collected);
+              findContinuationTokens(relayInit, tokens);
+            }
+          }
+        }
+
+        try {
+          var firstPayload = {
+            context: buildInnerTubeContext(),
+            videoId: videoId
+          };
+          var initNextJson = await callInnerTubeEndpoint('https://www.youtube.com/youtubei/v1/next?prettyPrint=false', firstPayload);
+          extractInnerTubeCommentsFromTree(initNextJson, videoId, seenIds, collected);
+          findContinuationTokens(initNextJson, tokens);
+        } catch (nextErr) {
+          lastError = nextErr && nextErr.message ? nextErr.message : 'InnerTube next 호출 차단(CORS/봇 검증)';
+        }
+
+        onProgress(collected, '댓글 데이터 파싱 중...');
+        if (!targetCfg.unlimited && collected.length > targetCfg.maxCount) {
+          collected = collected.slice(0, targetCfg.maxCount);
+        }
+
+        return {
+          ok: collected.length > 0,
+          comments: collected,
+          error: collected.length === 0 ? (lastError || '브라우저 CORS 또는 봇 검증으로 댓글을 직접 불러오지 못했습니다.') : null,
+          stopped: state.stopRequested
+        };
+      }
+
+      // 공개 Piped / Invidious 엔드포인트 순차 조회
+      async function fetchViaPublicMirrors(videoId, targetCfg, runId, onProgress) {
+        var pipedBases = [
+          'https://pipedapi.kavin.rocks',
+          'https://pipedapi.adminforge.de',
+          'https://pipedapi.leptons.xyz'
+        ];
+        var invidiousBases = [
+          'https://vid.puffyan.us',
+          'https://yewtu.be',
+          'https://invidious.fdn.fr'
+        ];
+
+        var collected = [];
+        var seenIds = {};
+        var errors = [];
+
+        for (var p = 0; p < pipedBases.length; p++) {
+          if (state.stopRequested || runId !== state.collectionRunId) {
+            return { ok: collected.length > 0, comments: collected, error: null };
+          }
+          if (!targetCfg.unlimited && collected.length >= targetCfg.maxCount) break;
+
+          var base = pipedBases[p];
+          var nextPage = '';
+          var pageCount = 0;
+
+          try {
+            onProgress(collected, '공개 중계(' + base.replace(/^https?:\/\//, '') + ') 댓글 조회 중...');
+            do {
+              if (state.stopRequested || runId !== state.collectionRunId) break;
+              if (!targetCfg.unlimited && collected.length >= targetCfg.maxCount) break;
+
+              pageCount += 1;
+              var endpoint = base + '/comments/' + encodeURIComponent(videoId) +
+                (nextPage ? ('?nextpage=' + encodeURIComponent(nextPage)) : '');
+              var res = await fetch(endpoint, { method: 'GET' });
+              if (!res.ok) throw new Error('HTTP ' + res.status);
+              var json = await res.json();
+              var list = Array.isArray(json && json.comments) ? json.comments : [];
+
+              for (var i = 0; i < list.length; i++) {
+                if (!targetCfg.unlimited && collected.length >= targetCfg.maxCount) break;
+                var c = list[i] || {};
+                var cid = String(c.commentId || ('piped_' + p + '_' + pageCount + '_' + i));
+                var cleanText = stripHtmlTags(c.commentText || c.text || '');
+                if (cleanText && !seenIds[cid]) {
+                  seenIds[cid] = true;
+                  collected.push({
+                    id: cid,
+                    videoId: videoId,
+                    author: String(c.author || '작성자').trim(),
+                    text: cleanText,
+                    likes: Number(c.likeCount) || 0,
+                    replies: Number(c.replyCount) || 0,
+                    publishedAt: String(c.commentedTime || '')
+                  });
+                }
+              }
+
+              onProgress(collected, '공개 중계(' + base.replace(/^https?:\/\//, '') + ') ' + pageCount + '페이지 수집 중...');
+              nextPage = (json && json.nextpage) ? String(json.nextpage) : '';
+            } while (nextPage && pageCount < 80);
+
+            if (collected.length > 0) {
+              if (!targetCfg.unlimited && collected.length > targetCfg.maxCount) {
+                collected = collected.slice(0, targetCfg.maxCount);
+              }
+              return { ok: true, comments: collected, error: null };
+            }
+          } catch (err) {
+            errors.push(base.replace(/^https?:\/\//, '') + ': ' + (err && err.message ? err.message : '요청 실패'));
+          }
+        }
+
+        for (var v = 0; v < invidiousBases.length; v++) {
+          if (state.stopRequested || runId !== state.collectionRunId) {
+            return { ok: collected.length > 0, comments: collected, error: null };
+          }
+          if (!targetCfg.unlimited && collected.length >= targetCfg.maxCount) break;
+
+          var ibase = invidiousBases[v];
+          var continuation = '';
+          var ipage = 0;
+
+          try {
+            onProgress(collected, '공개 중계(' + ibase.replace(/^https?:\/\//, '') + ') 댓글 조회 중...');
+            do {
+              if (state.stopRequested || runId !== state.collectionRunId) break;
+              if (!targetCfg.unlimited && collected.length >= targetCfg.maxCount) break;
+
+              ipage += 1;
+              var iurl = ibase + '/api/v1/comments/' + encodeURIComponent(videoId) +
+                (continuation ? ('?continuation=' + encodeURIComponent(continuation)) : '');
+              var ires = await fetch(iurl, { method: 'GET' });
+              if (!ires.ok) throw new Error('HTTP ' + ires.status);
+              var ijson = await ires.json();
+              var icomments = Array.isArray(ijson && ijson.comments) ? ijson.comments : [];
+
+              for (var j = 0; j < icomments.length; j++) {
+                if (!targetCfg.unlimited && collected.length >= targetCfg.maxCount) break;
+                var ic = icomments[j] || {};
+                var icid = String(ic.commentId || ('inv_' + v + '_' + ipage + '_' + j));
+                var itext = stripHtmlTags(ic.content || ic.contentHtml || '');
+                if (itext && !seenIds[icid]) {
+                  seenIds[icid] = true;
+                  collected.push({
+                    id: icid,
+                    videoId: videoId,
+                    author: String(ic.author || '작성자').trim(),
+                    text: itext,
+                    likes: Number(ic.likeCount) || 0,
+                    replies: (ic.replies && Number(ic.replies.replyCount)) || 0,
+                    publishedAt: String(ic.publishedText || '')
+                  });
+                }
+              }
+
+              onProgress(collected, '공개 중계(' + ibase.replace(/^https?:\/\//, '') + ') ' + ipage + '페이지 수집 중...');
+              continuation = (ijson && ijson.continuation) ? String(ijson.continuation) : '';
+            } while (continuation && ipage < 80);
+
+            if (collected.length > 0) {
+              if (!targetCfg.unlimited && collected.length > targetCfg.maxCount) {
+                collected = collected.slice(0, targetCfg.maxCount);
+              }
+              return { ok: true, comments: collected, error: null };
+            }
+          } catch (ierr) {
+            errors.push(ibase.replace(/^https?:\/\//, '') + ': ' + (ierr && ierr.message ? ierr.message : '요청 실패'));
+          }
+        }
+
+        return {
+          ok: false,
+          comments: [],
+          error: errors.length > 0 ? errors.slice(0, 3).join(' / ') : '공개 중계 인스턴스에서 댓글을 가져오지 못했습니다.'
+        };
+      }
+
+      // 사용자 지정 중계/프록시 엔드포인트 조회
+      async function fetchViaConfiguredBridge(videoId, includeReplies, targetCfg) {
+        var endpoint = (state.bridgeEndpoint || '').trim();
+        var proxyPrefix = (state.corsProxy || '').trim();
+        if (!endpoint && !proxyPrefix) {
+          return { ok: false, comments: [], error: null };
+        }
+
+        var errors = [];
+        if (endpoint) {
+          try {
+            var sep = endpoint.indexOf('?') === -1 ? '?' : '&';
+            var limitParam = targetCfg.unlimited ? 'unlimited' : String(targetCfg.maxCount);
+            var url = endpoint + sep + 'videoId=' + encodeURIComponent(videoId) +
+              '&includeReplies=' + (includeReplies ? '1' : '0') +
+              '&limit=' + encodeURIComponent(limitParam);
+            var res = await fetch(url, { method: 'GET' });
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            var data = await res.json();
+            var rawArr = Array.isArray(data) ? data : (Array.isArray(data && data.comments) ? data.comments : []);
+            var parsed = [];
+            for (var i = 0; i < rawArr.length; i++) {
+              var item = normalizeCommentItem(rawArr[i], i, videoId);
+              if (item) parsed.push(item);
+            }
+            if (!targetCfg.unlimited && parsed.length > targetCfg.maxCount) {
+              parsed = parsed.slice(0, targetCfg.maxCount);
+            }
+            if (parsed.length > 0) {
+              return { ok: true, comments: parsed, error: null };
+            }
+            errors.push('중계 엔드포인트에서 댓글 항목이 반환되지 않았습니다.');
+          } catch (err) {
+            errors.push('중계 엔드포인트 오류: ' + (err && err.message ? err.message : '연결 실패'));
+          }
+        }
+
+        if (proxyPrefix) {
+          try {
+            var targetUrl = 'https://www.youtube.com/watch?v=' + encodeURIComponent(videoId);
+            var pUrl = proxyPrefix.indexOf('http') === 0
+              ? (proxyPrefix + encodeURIComponent(targetUrl))
+              : ('https://' + proxyPrefix + encodeURIComponent(targetUrl));
+            var pRes = await fetch(pUrl, { method: 'GET' });
+            if (!pRes.ok) throw new Error('HTTP ' + pRes.status);
+            var textBody = await pRes.text();
+            var extracted = parseFlexibleCommentsInput(textBody, videoId);
+            if (extracted.length > 0) {
+              if (!targetCfg.unlimited && extracted.length > targetCfg.maxCount) {
+                extracted = extracted.slice(0, targetCfg.maxCount);
+              }
+              return { ok: true, comments: extracted, error: null };
+            }
+            errors.push('프록시 응답에서 댓글을 파싱하지 못했습니다.');
+          } catch (pErr) {
+            errors.push('프록시 조회 오류: ' + (pErr && pErr.message ? pErr.message : '연결 실패'));
+          }
+        }
+
+        return { ok: false, comments: [], error: errors.join(' / ') };
+      }
+
+      // 붙여넣기/파일/JSON/CSV/InnerTube 응답 파서
+      function parseFlexibleCommentsInput(rawText, videoId) {
+        var trimmed = String(rawText || '').trim();
+        if (!trimmed) return [];
+
+        if (trimmed.charAt(0) === '{' || trimmed.charAt(0) === '[') {
+          try {
+            var jsonObj = JSON.parse(trimmed);
+            if (Array.isArray(jsonObj)) {
+              return jsonObj.map(function (row, idx) {
+                if (typeof row === 'string') {
+                  return normalizeCommentItem({ text: row }, idx, videoId);
+                }
+                return normalizeCommentItem(row, idx, videoId);
+              }).filter(Boolean);
+            }
+            if (jsonObj && Array.isArray(jsonObj.comments)) {
+              return jsonObj.comments.map(function (row, idx) {
+                return normalizeCommentItem(row, idx, videoId);
+              }).filter(Boolean);
+            }
+            if (jsonObj && Array.isArray(jsonObj.items)) {
+              var apiLike = [];
+              for (var k = 0; k < jsonObj.items.length; k++) {
+                var it = jsonObj.items[k];
+                var snip = it && it.snippet && it.snippet.topLevelComment && it.snippet.topLevelComment.snippet;
+                if (snip) {
+                  apiLike.push(normalizeCommentItem({
+                    id: it.id,
+                    author: snip.authorDisplayName,
+                    text: snip.textDisplay,
+                    likes: snip.likeCount,
+                    replies: it.snippet.totalReplyCount,
+                    publishedAt: snip.publishedAt
+                  }, k, videoId));
+                }
+              }
+              if (apiLike.length > 0) return apiLike.filter(Boolean);
+            }
+            var treeFound = [];
+            extractInnerTubeCommentsFromTree(jsonObj, videoId, {}, treeFound);
+            if (treeFound.length > 0) return treeFound;
+          } catch (e) {
+            // 텍스트/HTML 파싱으로 이어감
+          }
+        }
+
+        if (trimmed.indexOf('ytInitialData') !== -1) {
+          var initObj = extractYtInitialDataFromHtml(trimmed);
+          if (initObj) {
+            var htmlComments = [];
+            extractInnerTubeCommentsFromTree(initObj, videoId, {}, htmlComments);
+            if (htmlComments.length > 0) return htmlComments;
+          }
+        }
+
+        var lines = trimmed.split(/\r?\n/);
+        var textRows = [];
+        for (var i = 0; i < lines.length; i++) {
+          var line = lines[i].trim();
+          if (!line) continue;
+          if (i === 0 && /^순번,|^author,|^작성자,/i.test(line)) continue;
+          var clean = stripHtmlTags(line);
+          if (clean) {
+            textRows.push(normalizeCommentItem({
+              author: '작성자_' + (textRows.length + 1),
+              text: clean,
+              likes: 0,
+              replies: 0
+            }, textRows.length, videoId));
+          }
+        }
+        return textRows.filter(Boolean);
+      }
+
+      // 실제 댓글 수집 실행 오케스트레이터
+      async function runRealCollection(videoId, triggerReason) {
+        state.collectionRunId += 1;
+        var runId = state.collectionRunId;
+        state.isCollecting = true;
+        state.stopRequested = false;
+        state.apiKey = dom.youtubeApiKeyInput ? (dom.youtubeApiKeyInput.value || '').trim() : '';
+
+        var targetCfg = getTargetConfig();
+        var includeReplies = dom.includeRepliesCheckbox ? dom.includeRepliesCheckbox.checked : true;
+
+        if (dom.stopCollectBtn) {
+          dom.stopCollectBtn.classList.remove('hidden');
+          dom.stopCollectBtn.disabled = false;
+          dom.stopCollectBtn.textContent = '중지';
+        }
+        if (dom.progressBox) dom.progressBox.classList.remove('hidden');
+        if (dom.progressBarFill) dom.progressBarFill.style.width = '15%';
+        if (dom.progressStatusLabel) dom.progressStatusLabel.textContent = '[' + videoId + '] 실제 댓글 수집 시도 중...';
+        if (dom.progressCountLabel) dom.progressCountLabel.textContent = state.comments.length.toLocaleString('ko-KR') + '개';
+
+        var onProgress = function (currentList, statusMsg) {
+          if (runId !== state.collectionRunId) return;
+          if (dom.progressStatusLabel) dom.progressStatusLabel.textContent = statusMsg;
+          if (dom.progressCountLabel) dom.progressCountLabel.textContent = currentList.length.toLocaleString('ko-KR') + '개';
+          if (dom.progressBarFill) {
+            if (!targetCfg.unlimited && targetCfg.maxCount > 0) {
+              dom.progressBarFill.style.width = Math.min(100, Math.round((currentList.length / targetCfg.maxCount) * 100)) + '%';
+            } else {
+              dom.progressBarFill.style.width = '65%';
+            }
+          }
+        };
+
+        var result = { ok: false, comments: [], error: null, sourceType: 'none' };
+
+        try {
+          if (state.apiKey) {
+            var apiRes = await fetchViaYouTubeDataApi(videoId, state.apiKey, includeReplies, targetCfg, runId, onProgress);
+            if (runId !== state.collectionRunId) return;
+            if (apiRes.ok) {
+              result = { ok: true, comments: apiRes.comments, error: null, sourceType: 'api' };
+            } else {
+              result = { ok: false, comments: [], error: apiRes.error || 'YouTube Data API v3 호출에 실패했습니다.', sourceType: 'none' };
+            }
+          } else if ((state.bridgeEndpoint || '').trim() || (state.corsProxy || '').trim()) {
+            var brRes = await fetchViaConfiguredBridge(videoId, includeReplies, targetCfg);
+            if (runId !== state.collectionRunId) return;
+            if (brRes.ok) {
+              result = { ok: true, comments: brRes.comments, error: null, sourceType: 'bridge' };
+            } else {
+              var itFallback = await fetchViaInnerTubeDirect(videoId, targetCfg, runId, onProgress);
+              if (runId !== state.collectionRunId) return;
+              if (itFallback.ok) {
+                result = { ok: true, comments: itFallback.comments, error: null, sourceType: 'innertube' };
+              } else {
+                var publicMirrorFallback = await fetchViaPublicMirrors(videoId, targetCfg, runId, onProgress);
+                if (runId !== state.collectionRunId) return;
+                if (publicMirrorFallback.ok) {
+                  result = { ok: true, comments: publicMirrorFallback.comments, error: null, sourceType: 'bridge' };
+                } else {
+                  result = {
+                    ok: false,
+                    comments: [],
+                    error: (brRes.error ? brRes.error + ' | ' : '') +
+                      (itFallback.error || '직접 조회 차단') +
+                      (publicMirrorFallback.error ? ' | ' + publicMirrorFallback.error : ''),
+                    sourceType: 'none'
+                  };
+                }
+              }
+            }
+          } else {
+            var itRes = await fetchViaInnerTubeDirect(videoId, targetCfg, runId, onProgress);
+            if (runId !== state.collectionRunId) return;
+            if (itRes.ok) {
+              result = { ok: true, comments: itRes.comments, error: null, sourceType: 'innertube' };
+            } else {
+              var mirrorRes = await fetchViaPublicMirrors(videoId, targetCfg, runId, onProgress);
+              if (runId !== state.collectionRunId) return;
+              if (mirrorRes.ok) {
+                result = { ok: true, comments: mirrorRes.comments, error: null, sourceType: 'bridge' };
+              } else {
+                result = {
+                  ok: false,
+                  comments: [],
+                  error: (itRes.error || '브라우저에서 YouTube 직접 댓글 추출이 차단되었습니다.') +
+                    (mirrorRes.error ? ' (' + mirrorRes.error + ')' : ''),
+                  sourceType: 'none'
+                };
+              }
+            }
+          }
+        } catch (fatalErr) {
+          if (runId !== state.collectionRunId) return;
+          result = {
+            ok: false,
+            comments: [],
+            error: fatalErr && fatalErr.message ? fatalErr.message : '네트워크 또는 CORS 오류가 발생했습니다.',
+            sourceType: 'none'
+          };
+        }
+
+        if (runId !== state.collectionRunId) return;
+        state.isCollecting = false;
+        state.stopRequested = false;
+        if (dom.stopCollectBtn) dom.stopCollectBtn.classList.add('hidden');
+        if (dom.progressBarFill) dom.progressBarFill.style.width = '100%';
+
+        if (result.ok && result.comments.length > 0) {
+          state.comments = result.comments;
+          state.sourceType = result.sourceType;
+          state.manualSentiments = {};
+          updateSourceBadge();
+          if (dom.diagnosticBox) dom.diagnosticBox.classList.add('hidden');
+          if (dom.progressStatusLabel) {
+            dom.progressStatusLabel.textContent = '실제 댓글 ' + state.comments.length.toLocaleString('ko-KR') + '개 수집 완료';
+          }
+          if (dom.progressCountLabel) {
+            dom.progressCountLabel.textContent = state.comments.length.toLocaleString('ko-KR') + '개';
+          }
+          refreshAllViews(true);
+          if (triggerReason !== 'typing') {
+            showToast('실제 댓글 ' + state.comments.length.toLocaleString('ko-KR') + '개를 불러왔습니다.', 'success');
+          }
+        } else {
+          state.sourceType = 'none';
+          updateSourceBadge();
+          if (dom.diagnosticBox) dom.diagnosticBox.classList.remove('hidden');
+          if (dom.diagnosticTitle) {
+            dom.diagnosticTitle.textContent = state.apiKey
+              ? ('YouTube Data API v3로 댓글을 불러오지 못했습니다 (' + videoId + ')')
+              : ('브라우저에서 실제 댓글을 직접 불러오지 못했습니다 (' + videoId + ')');
+          }
+          var errStr = result.error || 'YouTube CORS 정책, 세션/봇 검증 또는 네트워크 차단으로 브라우저 직접 크롤링이 완료되지 않았습니다.';
+          var isForbiddenService = /permission denied on the service|\[forbidden\]|youtube data api.*disabled|api has not been used/i.test(errStr);
+          if (dom.apiForbiddenHelper) {
+            if (state.apiKey && isForbiddenService) {
+              dom.apiForbiddenHelper.classList.remove('hidden');
+            } else {
+              dom.apiForbiddenHelper.classList.add('hidden');
+            }
+          }
+          if (dom.diagnosticReason) {
+            dom.diagnosticReason.textContent = '사유: ' + errStr +
+              ' (가짜 댓글은 생성하지 않습니다. API 키 설정을 확인하거나, 중계/프록시를 설정하거나, 실제 댓글 JSON/CSV/텍스트를 가져와 분석하세요.)';
+          }
+          if (dom.progressStatusLabel) {
+            dom.progressStatusLabel.textContent = '직접 추출 미완료 · 오류 사유 및 대안 패널을 확인해 주세요.';
+          }
+          refreshAllViews(false);
+          if (triggerReason === 'manual' || triggerReason === 'paste') {
+            showToast('댓글을 불러오지 못했습니다. 사유: ' + (result.error || '호출 차단/오류'), 'warn');
+          }
+        }
+      }
+
+      function triggerCollectionFromInput(reason) {
+        var raw = dom.youtubeUrlInput ? dom.youtubeUrlInput.value : '';
+        state.videoUrl = raw;
+        var parsed = parseYoutubeInput(raw);
+        updateVideoBadge(parsed, Boolean(raw.trim()));
+
+        if (!parsed.valid) {
+          if (reason === 'manual') {
+            showToast('유효한 유튜브 링크 또는 11자리 Video ID를 입력해 주세요.', 'warn');
+          }
+          return;
+        }
+
+        runRealCollection(parsed.id, reason);
+      }
+
+      function handleStopCollection() {
+        if (!state.isCollecting) return;
+        state.stopRequested = true;
+        if (dom.stopCollectBtn) {
+          dom.stopCollectBtn.disabled = true;
+          dom.stopCollectBtn.textContent = '중지 중...';
+        }
+        if (dom.progressStatusLabel) {
+          dom.progressStatusLabel.textContent = '수집 중지 요청됨 · 현재까지 모인 실제 댓글을 유지합니다.';
+        }
+        refreshAllViews(false);
+        showToast('수집을 중지했습니다. 현재 ' + state.comments.length + '개 댓글이 유지됩니다.', 'info');
+      }
+
+      // 키워드 파싱 및 매칭
+      function parseKeywords(rawStr) {
+        if (!rawStr || !rawStr.trim()) return [];
+        var parts = rawStr.split(/[\s,\n\r]+/);
+        var unique = [];
+        var seen = {};
+        for (var i = 0; i < parts.length; i++) {
+          var token = parts[i].trim();
+          if (!token) continue;
+          var key = state.caseSensitive ? token : token.toLowerCase();
+          if (!seen[key]) {
+            seen[key] = true;
+            unique.push(token);
+          }
+        }
+        return unique;
+      }
+
+      function matchKeywords(comment, keywords, logicMode, caseSensitive) {
+        if (!keywords || keywords.length === 0) {
+          return { matched: true, terms: [] };
+        }
+        var hay = caseSensitive ? String(comment.text || '') : String(comment.text || '').toLowerCase();
+        var matchedTerms = [];
+        for (var i = 0; i < keywords.length; i++) {
+          var needle = caseSensitive ? keywords[i] : keywords[i].toLowerCase();
+          if (hay.indexOf(needle) !== -1) {
+            matchedTerms.push(keywords[i]);
+          }
+        }
+        var isMatch = logicMode === 'AND' ? (matchedTerms.length === keywords.length) : (matchedTerms.length > 0);
+        return { matched: isMatch, terms: matchedTerms };
+      }
+
+      // 자동 감성 점수 산출
+      function scoreSentiment(text) {
+        var raw = String(text || '');
+        var hay = state.caseSensitive ? raw : raw.toLowerCase();
+        var score = 0;
+        var intensifierBoost = 1;
+
+        for (var b = 0; b < INTENSIFIER_WORDS.length; b++) {
+          var iw = state.caseSensitive ? INTENSIFIER_WORDS[b] : INTENSIFIER_WORDS[b].toLowerCase();
+          if (hay.indexOf(iw) !== -1) {
+            intensifierBoost = 1.2;
+            break;
+          }
+        }
+
+        for (var i = 0; i < POSITIVE_TERMS.length; i++) {
+          var p = POSITIVE_TERMS[i];
+          var needle = state.caseSensitive ? p.term : p.term.toLowerCase();
+          var posIdx = hay.indexOf(needle);
+          if (posIdx !== -1) {
+            var prefix = hay.slice(Math.max(0, posIdx - 8), posIdx);
+            var negated = false;
+            for (var nw = 0; nw < NEGATION_WORDS.length; nw++) {
+              if (prefix.indexOf(NEGATION_WORDS[nw]) !== -1) {
+                negated = true;
+                break;
+              }
+            }
+            if (negated) {
+              score -= p.weight * 0.9 * intensifierBoost;
+            } else {
+              score += p.weight * intensifierBoost;
+            }
+          }
+        }
+
+        for (var j = 0; j < NEGATIVE_TERMS.length; j++) {
+          var n = NEGATIVE_TERMS[j];
+          var nNeedle = state.caseSensitive ? n.term : n.term.toLowerCase();
+          if (hay.indexOf(nNeedle) !== -1) {
+            score += n.weight * intensifierBoost;
+          }
+        }
+
+        for (var e1 = 0; e1 < POSITIVE_EMOJIS.length; e1++) {
+          if (raw.indexOf(POSITIVE_EMOJIS[e1]) !== -1) score += 1.0;
+        }
+        for (var e2 = 0; e2 < NEGATIVE_EMOJIS.length; e2++) {
+          if (raw.indexOf(NEGATIVE_EMOJIS[e2]) !== -1) score -= 1.0;
+        }
+
+        var bangCount = (raw.match(/!/g) || []).length;
+        if (bangCount >= 2 && score > 0) score += 0.35;
+        if (bangCount >= 2 && score < 0) score -= 0.35;
+
+        var sentiment = 'neutral';
+        if (score >= 1.1) sentiment = 'positive';
+        else if (score <= -1.1) sentiment = 'negative';
+
+        return {
+          sentiment: sentiment,
+          score: Math.round(score * 10) / 10
+        };
+      }
+
+      // 수동 지정 감성 우선 반환
+      function getEffectiveSentiment(comment) {
+        var scored = scoreSentiment(comment && comment.text ? comment.text : '');
+        var manual = comment && comment.id ? state.manualSentiments[comment.id] : '';
+        if (manual === 'positive' || manual === 'neutral' || manual === 'negative') {
+          return {
+            sentiment: manual,
+            score: scored.score,
+            isManual: true
+          };
+        }
+        return {
+          sentiment: scored.sentiment,
+          score: scored.score,
+          isManual: false
+        };
+      }
+
+      // 긍정 / 중립 / 부정 직접 선택 적용
+      function setCommentSentiment(commentId, nextSentiment) {
+        if (nextSentiment !== 'positive' && nextSentiment !== 'neutral' && nextSentiment !== 'negative') {
+          return;
+        }
+        var target = null;
+        for (var i = 0; i < state.comments.length; i++) {
+          if (state.comments[i].id === commentId) {
+            target = state.comments[i];
+            break;
+          }
+        }
+        if (!target) return;
+
+        state.manualSentiments[commentId] = nextSentiment;
+        refreshAllViews(false);
+
+        var label = nextSentiment === 'positive' ? '긍정' : (nextSentiment === 'negative' ? '부정' : '중립');
+        showToast('댓글 감성을 "' + label + '"(으)로 설정했습니다.', 'info');
+      }
+
+      function renderSentimentPickerHtml(commentId, currentSentiment) {
+        var options = [
+          { value: 'positive', label: '긍정' },
+          { value: 'neutral', label: '중립' },
+          { value: 'negative', label: '부정' }
+        ];
+        var html = '<div class="sentiment-picker-group" role="group" aria-label="감성 선택">';
+        for (var i = 0; i < options.length; i++) {
+          var opt = options[i];
+          var isActive = currentSentiment === opt.value;
+          html += '<button type="button" class="sentiment-pick-btn' +
+            (isActive ? (' active-' + opt.value) : '') +
+            '" data-cid="' + escapeHtml(commentId) +
+            '" data-sentiment="' + opt.value + '">' + opt.label + '</button>';
+        }
+        html += '</div>';
+        return html;
+      }
+
+      function buildClassificationData() {
+        var keywords = parseKeywords(state.keywordsRaw);
+        var all = [];
+        var positive = [];
+        var neutral = [];
+        var negative = [];
+
+        for (var i = 0; i < state.comments.length; i++) {
+          var c = state.comments[i];
+          var m = matchKeywords(c, keywords, state.logicMode, state.caseSensitive);
+          if (!m.matched) continue;
+
+          var s = getEffectiveSentiment(c);
+          var item = {
+            id: c.id,
+            videoId: c.videoId || state.videoId || '',
+            author: c.author,
+            text: c.text,
+            likes: c.likes,
+            replies: c.replies,
+            publishedAt: c.publishedAt,
+            matchedKeywords: m.terms,
+            sentiment: s.sentiment,
+            score: s.score,
+            isManual: s.isManual
+          };
+          all.push(item);
+          if (s.sentiment === 'positive') positive.push(item);
+          else if (s.sentiment === 'negative') negative.push(item);
+          else neutral.push(item);
+        }
+
+        var cmp = function (a, b) {
+          if (state.sentimentSort === 'score') {
+            return (Math.abs(b.score) - Math.abs(a.score)) || (b.likes - a.likes);
+          }
+          if (state.sentimentSort === 'newest') {
+            return new Date(b.publishedAt || 0) - new Date(a.publishedAt || 0);
+          }
+          return (b.likes - a.likes) || (new Date(b.publishedAt || 0) - new Date(a.publishedAt || 0));
+        };
+
+        all.sort(cmp);
+        positive.sort(cmp);
+        neutral.sort(cmp);
+        negative.sort(cmp);
+
+        return {
+          keywords: keywords,
+          all: all,
+          positive: positive,
+          neutral: neutral,
+          negative: negative
+        };
+      }
+
+      function highlightMatches(text, keywords, caseSensitive) {
+        var str = String(text == null ? '' : text);
+        if (!keywords || keywords.length === 0) return escapeHtml(str);
+
+        var hay = caseSensitive ? str : str.toLowerCase();
+        var spans = [];
+
+        for (var k = 0; k < keywords.length; k++) {
+          var needle = caseSensitive ? keywords[k] : keywords[k].toLowerCase();
+          if (!needle) continue;
+          var pos = 0;
+          while (pos <= hay.length - needle.length) {
+            var found = hay.indexOf(needle, pos);
+            if (found === -1) break;
+            spans.push({ start: found, end: found + needle.length });
+            pos = found + needle.length;
+          }
+        }
+
+        if (spans.length === 0) return escapeHtml(str);
+
+        spans.sort(function (a, b) {
+          return (a.start - b.start) || (b.end - a.end);
+        });
+
+        var merged = [];
+        for (var i = 0; i < spans.length; i++) {
+          var prev = merged[merged.length - 1];
+          if (!prev || spans[i].start > prev.end) {
+            merged.push({ start: spans[i].start, end: spans[i].end });
+          } else if (spans[i].end > prev.end) {
+            prev.end = spans[i].end;
+          }
+        }
+
+        var cursor = 0;
+        var out = '';
+        for (var m = 0; m < merged.length; m++) {
+          out += escapeHtml(str.slice(cursor, merged[m].start));
+          out += '<mark class="kw-mark">' + escapeHtml(str.slice(merged[m].start, merged[m].end)) + '</mark>';
+          cursor = merged[m].end;
+        }
+        out += escapeHtml(str.slice(cursor));
+        return out;
+      }
+
+      function renderQuickAndActiveKeywords() {
+        if (!dom.quickKeywordsContainer || !dom.activeKeywordsContainer) return;
+        var freq = {};
+        var stopWords = { '것': 1, '수': 1, '더': 1, '이': 1, '그': 1, '저': 1, '있는': 1, '없는': 1, '하는': 1, '너무': 1, '정말': 1, '진짜': 1 };
+
+        for (var i = 0; i < state.comments.length; i++) {
+          var tokens = String(state.comments[i].text || '').split(/[\s,.\-!?~()\[\]'"/]+/);
+          for (var t = 0; t < tokens.length; t++) {
+            var w = tokens[t].trim();
+            if (w.length >= 2 && w.length <= 12 && !stopWords[w]) {
+              freq[w] = (freq[w] || 0) + 1;
+            }
+          }
+        }
+
+        var sortedFreq = Object.keys(freq).sort(function (a, b) { return freq[b] - freq[a]; }).slice(0, 6);
+        var defaultChips = ['좋아요', '최고', '추천', '에러', '실망', '별로'];
+        var chips = sortedFreq.length >= 3 ? sortedFreq : defaultChips;
+
+        var chipHtml = '<span class="helper-text">빠른 키워드:</span>';
+        for (var c = 0; c < chips.length; c++) {
+          chipHtml += '<button type="button" class="chip-btn quick-kw-btn" data-kw="' + escapeHtml(chips[c]) + '">#' + escapeHtml(chips[c]) + '</button>';
+        }
+        dom.quickKeywordsContainer.innerHTML = chipHtml;
+
+        var qBtns = dom.quickKeywordsContainer.querySelectorAll('.quick-kw-btn');
+        for (var q = 0; q < qBtns.length; q++) {
+          qBtns[q].addEventListener('click', function () {
+            var kw = this.getAttribute('data-kw');
+            if (!kw) return;
+            var cur = parseKeywords(state.keywordsRaw);
+            var exists = cur.some(function (x) {
+              return state.caseSensitive ? (x === kw) : (x.toLowerCase() === kw.toLowerCase());
+            });
+            if (!exists) {
+              cur.push(kw);
+              state.keywordsRaw = cur.join(', ');
+              if (dom.keywordFilterInput) dom.keywordFilterInput.value = state.keywordsRaw;
+              refreshAllViews(false);
+            }
+          });
+        }
+
+        var active = parseKeywords(state.keywordsRaw);
+        if (active.length === 0) {
+          dom.activeKeywordsContainer.innerHTML = '<span class="helper-text">활성 키워드 없음 (전체 수집 댓글 대상)</span>';
+          return;
+        }
+
+        var activeHtml = '<span class="helper-text" style="font-weight:700;">조건(' + state.logicMode + '):</span>';
+        for (var a = 0; a < active.length; a++) {
+          activeHtml += '<span class="active-kw-chip">' +
+            '<span>' + escapeHtml(active[a]) + '</span>' +
+            '<button type="button" class="remove-kw-btn" data-kw="' + escapeHtml(active[a]) + '" title="제거">×</button>' +
+            '</span>';
+        }
+        dom.activeKeywordsContainer.innerHTML = activeHtml;
+
+        var remBtns = dom.activeKeywordsContainer.querySelectorAll('.remove-kw-btn');
+        for (var r = 0; r < remBtns.length; r++) {
+          remBtns[r].addEventListener('click', function () {
+            var target = this.getAttribute('data-kw');
+            var next = parseKeywords(state.keywordsRaw).filter(function (k) { return k !== target; });
+            state.keywordsRaw = next.join(', ');
+            if (dom.keywordFilterInput) dom.keywordFilterInput.value = state.keywordsRaw;
+            refreshAllViews(false);
+          });
+        }
+      }
+
+      function renderSentimentCard(item, keywords) {
+        var labels = { positive: '긍정', neutral: '중립', negative: '부정' };
+        var classes = { positive: 's-positive', neutral: 's-neutral', negative: 's-negative' };
+        var scoreText = (item.score >= 0 ? '+' : '') + item.score;
+
+        return '<article class="comment-card">' +
+          '<div class="comment-top">' +
+            '<div>' +
+              '<div class="comment-author">' + escapeHtml(item.author) + '</div>' +
+              '<div class="comment-date">' + escapeHtml(formatDate(item.publishedAt)) + '</div>' +
+            '</div>' +
+            '<div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">' +
+              '<span class="sentiment-pill ' + classes[item.sentiment] + '">' +
+                labels[item.sentiment] + ' (' + scoreText + ')' +
+              '</span>' +
+              renderSentimentPickerHtml(item.id, item.sentiment) +
+            '</div>' +
+          '</div>' +
+          '<p class="comment-text">' + highlightMatches(item.text, keywords, state.caseSensitive) + '</p>' +
+          '<div class="comment-meta">' +
+            '<span>👍 ' + item.likes.toLocaleString('ko-KR') + ' · 💬 ' + item.replies.toLocaleString('ko-KR') + '</span>' +
+            '<span>' + (item.isManual ? '수동 지정' : '자동 분류') + '</span>' +
+          '</div>' +
+        '</article>';
+      }
+
+      function bindSwitchButtons(container) {
+        if (!container) return;
+        var btns = container.querySelectorAll('.sentiment-pick-btn');
+        for (var i = 0; i < btns.length; i++) {
+          btns[i].addEventListener('click', function () {
+            var cid = this.getAttribute('data-cid');
+            var picked = this.getAttribute('data-sentiment');
+            setCommentSentiment(cid, picked);
+          });
+        }
+      }
+
+      function renderSentimentSection(data) {
+        var total = data.all.length;
+        var posCount = data.positive.length;
+        var neuCount = data.neutral.length;
+        var negCount = data.negative.length;
+
+        var posPct = total > 0 ? Math.round((posCount / total) * 100) : 0;
+        var neuPct = total > 0 ? Math.round((neuCount / total) * 100) : 0;
+        var negPct = total > 0 ? Math.max(0, 100 - posPct - neuPct) : 0;
+
+        if (dom.posCountText) dom.posCountText.textContent = posCount.toLocaleString('ko-KR');
+        if (dom.neuCountText) dom.neuCountText.textContent = neuCount.toLocaleString('ko-KR');
+        if (dom.negCountText) dom.negCountText.textContent = negCount.toLocaleString('ko-KR');
+
+        if (dom.posPctText) dom.posPctText.textContent = posPct + '%';
+        if (dom.neuPctText) dom.neuPctText.textContent = neuPct + '%';
+        if (dom.negPctText) dom.negPctText.textContent = negPct + '%';
+
+        if (dom.ratioBarPos) dom.ratioBarPos.style.width = posPct + '%';
+        if (dom.ratioBarNeu) dom.ratioBarNeu.style.width = neuPct + '%';
+        if (dom.ratioBarNeg) dom.ratioBarNeg.style.width = negPct + '%';
+
+        if (dom.sentimentScopeCaption) {
+          dom.sentimentScopeCaption.textContent = data.keywords.length > 0
+            ? ('키워드 일치 ' + total.toLocaleString('ko-KR') + '개 (수집 ' + state.comments.length.toLocaleString('ko-KR') + '개 중)')
+            : ('전체 수집 댓글 ' + total.toLocaleString('ko-KR') + '개 대상');
+        }
+
+        if (dom.tabAllCount) dom.tabAllCount.textContent = total.toLocaleString('ko-KR');
+        if (dom.tabPosCount) dom.tabPosCount.textContent = posCount.toLocaleString('ko-KR');
+        if (dom.tabNeuCount) dom.tabNeuCount.textContent = neuCount.toLocaleString('ko-KR');
+        if (dom.tabNegCount) dom.tabNegCount.textContent = negCount.toLocaleString('ko-KR');
+
+        if (dom.colPosBadge) dom.colPosBadge.textContent = posCount.toLocaleString('ko-KR');
+        if (dom.colNeuBadge) dom.colNeuBadge.textContent = neuCount.toLocaleString('ko-KR');
+        if (dom.colNegBadge) dom.colNegBadge.textContent = negCount.toLocaleString('ko-KR');
+
+        var emptyHtml = '<div class="empty-box">조건에 맞는 댓글이 없습니다.</div>';
+
+        if (state.viewMode === 'board') {
+          if (dom.sentimentBoardView) dom.sentimentBoardView.classList.remove('hidden');
+          if (dom.sentimentFilterTabs) dom.sentimentFilterTabs.classList.add('hidden');
+          if (dom.sentimentTabsListView) dom.sentimentTabsListView.classList.add('hidden');
+
+          if (dom.colPosList) {
+            dom.colPosList.innerHTML = posCount > 0
+              ? data.positive.map(function (it) { return renderSentimentCard(it, data.keywords); }).join('')
+              : emptyHtml;
+          }
+          if (dom.colNeuList) {
+            dom.colNeuList.innerHTML = neuCount > 0
+              ? data.neutral.map(function (it) { return renderSentimentCard(it, data.keywords); }).join('')
+              : emptyHtml;
+          }
+          if (dom.colNegList) {
+            dom.colNegList.innerHTML = negCount > 0
+              ? data.negative.map(function (it) { return renderSentimentCard(it, data.keywords); }).join('')
+              : emptyHtml;
+          }
+
+          bindSwitchButtons(dom.sentimentBoardView);
+        } else {
+          if (dom.sentimentBoardView) dom.sentimentBoardView.classList.add('hidden');
+          if (dom.sentimentFilterTabs) dom.sentimentFilterTabs.classList.remove('hidden');
+          if (dom.sentimentTabsListView) dom.sentimentTabsListView.classList.remove('hidden');
+
+          var chosen = state.activeTab === 'positive'
+            ? data.positive
+            : (state.activeTab === 'neutral' ? data.neutral : (state.activeTab === 'negative' ? data.negative : data.all));
+
+          if (dom.sentimentTabsListView) {
+            dom.sentimentTabsListView.innerHTML = chosen.length > 0
+              ? chosen.map(function (it) { return renderSentimentCard(it, data.keywords); }).join('')
+              : emptyHtml;
+          }
+
+          bindSwitchButtons(dom.sentimentTabsListView);
+        }
+      }
+
+      function applyListAndPagination(resetPage) {
+        if (resetPage) state.currentPage = 1;
+
+        var q = dom.listSearchInput ? (dom.listSearchInput.value || '').trim() : '';
+        var qCmp = state.caseSensitive ? q : q.toLowerCase();
+        var minLikes = Math.max(0, Number(dom.minLikesInput ? dom.minLikesInput.value : 0) || 0);
+        var onlyReplies = dom.hasRepliesCheckbox ? dom.hasRepliesCheckbox.checked : false;
+        var sortBy = dom.listSortSelect ? dom.listSortSelect.value : 'likes';
+
+        var filtered = [];
+        for (var i = 0; i < state.comments.length; i++) {
+          var c = state.comments[i];
+          if (qCmp) {
+            var txt = state.caseSensitive ? (c.text || '') : (c.text || '').toLowerCase();
+            var aut = state.caseSensitive ? (c.author || '') : (c.author || '').toLowerCase();
+            if (txt.indexOf(qCmp) === -1 && aut.indexOf(qCmp) === -1) continue;
+          }
+          if (c.likes < minLikes) continue;
+          if (onlyReplies && c.replies <= 0) continue;
+          filtered.push(c);
+        }
+
+        filtered.sort(function (a, b) {
+          if (sortBy === 'newest') return new Date(b.publishedAt || 0) - new Date(a.publishedAt || 0);
+          if (sortBy === 'oldest') return new Date(a.publishedAt || 0) - new Date(b.publishedAt || 0);
+          if (sortBy === 'replies') return (b.replies - a.replies) || (b.likes - a.likes);
+          return (b.likes - a.likes) || (new Date(b.publishedAt || 0) - new Date(a.publishedAt || 0));
+        });
+
+        state.filteredList = filtered;
+        var totalFiltered = filtered.length;
+        var totalPages = Math.max(1, Math.ceil(totalFiltered / PAGE_SIZE));
+        if (state.currentPage > totalPages) state.currentPage = totalPages;
+
+        var start = (state.currentPage - 1) * PAGE_SIZE;
+        var slice = filtered.slice(start, start + PAGE_SIZE);
+
+        if (dom.listCountCaption) {
+          dom.listCountCaption.textContent = '표시 댓글: ' + totalFiltered.toLocaleString('ko-KR') + '개 (수집 ' + state.comments.length.toLocaleString('ko-KR') + '개)';
+        }
+        if (dom.pageIndicator) {
+          dom.pageIndicator.textContent = totalFiltered > 0 ? (state.currentPage + ' / ' + totalPages + ' 페이지') : '0 / 0 페이지';
+        }
+        if (dom.collectionSummaryInline) {
+          dom.collectionSummaryInline.textContent = '수집된 댓글: ' + state.comments.length.toLocaleString('ko-KR') + '개';
+        }
+
+        var hasRows = totalFiltered > 0;
+        if (dom.exportCsvBtn) dom.exportCsvBtn.disabled = !hasRows;
+        if (dom.exportJsonBtn) dom.exportJsonBtn.disabled = !hasRows;
+        if (dom.copyListBtn) dom.copyListBtn.disabled = !hasRows;
+
+        var kws = parseKeywords(state.keywordsRaw);
+        var labels = { positive: '긍정', neutral: '중립', negative: '부정' };
+        var classes = { positive: 's-positive', neutral: 's-neutral', negative: 's-negative' };
+
+        if (slice.length === 0) {
+          if (dom.allCommentsContainer) {
+            dom.allCommentsContainer.innerHTML = '<div class="empty-box">아직 표시할 실제 댓글이 없습니다. 유튜브 링크/Video ID를 입력하거나 YouTube Data API v3 키·중계 설정·실제 데이터 가져오기를 이용해 주세요.</div>';
+          }
+          if (dom.paginationBar) dom.paginationBar.classList.add('hidden');
+          return;
+        }
+
+        var html = '';
+        for (var p = 0; p < slice.length; p++) {
+          var row = slice[p];
+          var s = getEffectiveSentiment(row);
+          html += '<article class="comment-card">' +
+            '<div class="comment-top">' +
+              '<div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">' +
+                '<span class="comment-date">#' + (start + p + 1) + '</span>' +
+                '<span class="comment-author">' + escapeHtml(row.author) + '</span>' +
+                '<span class="sentiment-pill ' + classes[s.sentiment] + '">' + labels[s.sentiment] + '</span>' +
+              '</div>' +
+              '<span class="comment-date">' + escapeHtml(formatDate(row.publishedAt)) + '</span>' +
+            '</div>' +
+            '<p class="comment-text">' + highlightMatches(row.text, kws, state.caseSensitive) + '</p>' +
+            '<div class="comment-meta">' +
+              '<span>👍 좋아요 ' + row.likes.toLocaleString('ko-KR') + ' · 💬 대댓글 ' + row.replies.toLocaleString('ko-KR') + '</span>' +
+              renderSentimentPickerHtml(row.id, s.sentiment) +
+            '</div>' +
+          '</article>';
+        }
+        if (dom.allCommentsContainer) {
+          dom.allCommentsContainer.innerHTML = html;
+          bindSwitchButtons(dom.allCommentsContainer);
+        }
+
+        if (totalPages > 1) {
+          if (dom.paginationBar) dom.paginationBar.classList.remove('hidden');
+          if (dom.prevPageBtn) dom.prevPageBtn.disabled = state.currentPage <= 1;
+          if (dom.nextPageBtn) dom.nextPageBtn.disabled = state.currentPage >= totalPages;
+
+          var sPage = Math.max(1, state.currentPage - 2);
+          var ePage = Math.min(totalPages, sPage + 4);
+          var btns = '';
+          for (var pg = sPage; pg <= ePage; pg++) {
+            btns += '<button type="button" class="page-num-btn' + (pg === state.currentPage ? ' active' : '') + '" data-pg="' + pg + '">' + pg + '</button>';
+          }
+          if (dom.pageButtonsContainer) {
+            dom.pageButtonsContainer.innerHTML = btns;
+            var pageEls = dom.pageButtonsContainer.querySelectorAll('.page-num-btn');
+            for (var n = 0; n < pageEls.length; n++) {
+              pageEls[n].addEventListener('click', function () {
+                state.currentPage = Number(this.getAttribute('data-pg')) || 1;
+                applyListAndPagination(false);
+              });
+            }
+          }
+        } else if (dom.paginationBar) {
+          dom.paginationBar.classList.add('hidden');
+        }
+      }
+
+      function updateSummaryStats(data) {
+        if (dom.statTotal) dom.statTotal.textContent = state.comments.length.toLocaleString('ko-KR');
+        if (dom.statMatched) dom.statMatched.textContent = data.all.length.toLocaleString('ko-KR');
+        if (dom.statMatchedSub) {
+          dom.statMatchedSub.textContent = data.keywords.length > 0
+            ? ('키워드 ' + data.keywords.length + '개 (' + state.logicMode + ')')
+            : '키워드 미입력 · 전체 대상';
+        }
+
+        var p = data.positive.length;
+        var n = data.neutral.length;
+        var g = data.negative.length;
+        var sum = p + n + g;
+
+        if (dom.statSentimentSplit) {
+          dom.statSentimentSplit.textContent = p + ' / ' + n + ' / ' + g;
+        }
+        if (dom.statSentimentRatioText) {
+          if (sum > 0) {
+            var pPct = Math.round((p / sum) * 100);
+            var nPct = Math.round((n / sum) * 100);
+            var gPct = Math.max(0, 100 - pPct - nPct);
+            dom.statSentimentRatioText.textContent = '감성 비율 ' + pPct + '% / ' + nPct + '% / ' + gPct + '%';
+          } else {
+            dom.statSentimentRatioText.textContent = '감성 비율 0% / 0% / 0%';
+          }
+        }
+
+        var likesTotal = 0;
+        var repliesTotal = 0;
+        for (var i = 0; i < state.comments.length; i++) {
+          likesTotal += state.comments[i].likes;
+          repliesTotal += state.comments[i].replies;
+        }
+        if (dom.statEngagement) {
+          dom.statEngagement.textContent = '👍 ' + likesTotal.toLocaleString('ko-KR') + ' · 💬 ' + repliesTotal.toLocaleString('ko-KR');
+        }
+      }
+
+      function refreshAllViews(resetPage) {
+        renderQuickAndActiveKeywords();
+        var data = buildClassificationData();
+        updateSummaryStats(data);
+        renderSentimentSection(data);
+        applyListAndPagination(resetPage);
+      }
+
+      // CSV / JSON / 클립보드 내보내기
+      function escapeCsvCell(val) {
+        var s = String(val == null ? '' : val);
+        var safe = /^[=+\-@\t\r]/.test(s) ? ("'" + s) : s;
+        return '"' + safe.replace(/"/g, '""') + '"';
+      }
+
+      function triggerDownload(blob, filename) {
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(function () {
+          URL.revokeObjectURL(url);
+        }, 1000);
+      }
+
+      function exportCsvList(rows, filename) {
+        var headers = ['순번', 'videoId', '작성자', '댓글', '감성', '매칭키워드', '좋아요', '대댓글', '작성일시'];
+        var sLabels = { positive: '긍정', neutral: '중립', negative: '부정' };
+        var kws = parseKeywords(state.keywordsRaw);
+        var lines = [headers.map(escapeCsvCell).join(',')];
+
+        for (var i = 0; i < rows.length; i++) {
+          var r = rows[i];
+          var s = getEffectiveSentiment(r);
+          var matched = Array.isArray(r.matchedKeywords) && r.matchedKeywords.length > 0
+            ? r.matchedKeywords.join('; ')
+            : matchKeywords(r, kws, state.logicMode, state.caseSensitive).terms.join('; ');
+
+          lines.push([
+            i + 1,
+            r.videoId || state.videoId || '',
+            r.author,
+            r.text,
+            sLabels[s.sentiment],
+            matched,
+            r.likes,
+            r.replies,
+            r.publishedAt || ''
+          ].map(escapeCsvCell).join(','));
+        }
+
+        var blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+        triggerDownload(blob, filename);
+      }
+
+      function handleExportMainCsv() {
+        if (state.filteredList.length === 0) return;
+        exportCsvList(state.filteredList, 'youtube_comments_' + (state.videoId || 'export') + '_' + Date.now() + '.csv');
+        showToast('UTF-8 BOM CSV 파일을 다운로드했습니다.', 'success');
+      }
+
+      function handleExportMainJson() {
+        if (state.filteredList.length === 0) return;
+        var kws = parseKeywords(state.keywordsRaw);
+        var items = state.filteredList.map(function (r) {
+          var s = getEffectiveSentiment(r);
+          return {
+            id: r.id,
+            videoId: r.videoId || state.videoId || '',
+            author: r.author,
+            text: r.text,
+            sentiment: s.sentiment,
+            sentimentScore: s.score,
+            matchedKeywords: Array.isArray(r.matchedKeywords) ? r.matchedKeywords : matchKeywords(r, kws, state.logicMode, state.caseSensitive).terms,
+            likes: r.likes,
+            replies: r.replies,
+            publishedAt: r.publishedAt || ''
+          };
+        });
+        var blob = new Blob([JSON.stringify({ videoId: state.videoId, count: items.length, comments: items }, null, 2)], {
+          type: 'application/json;charset=utf-8;'
+        });
+        triggerDownload(blob, 'youtube_comments_' + (state.videoId || 'export') + '_' + Date.now() + '.json');
+        showToast('JSON 파일을 다운로드했습니다.', 'success');
+      }
+
+      function handleSentimentExport(btn) {
+        var sType = btn.getAttribute('data-sentiment') || 'all';
+        var fmt = btn.getAttribute('data-format') || 'csv';
+        var data = buildClassificationData();
+        var list = sType === 'positive' ? data.positive : (sType === 'negative' ? data.negative : (sType === 'neutral' ? data.neutral : data.all));
+
+        if (!list || list.length === 0) {
+          showToast('내보낼 감성 분류 댓글이 없습니다.', 'warn');
+          return;
+        }
+
+        if (fmt === 'csv') {
+          exportCsvList(list, 'sentiment_' + sType + '_' + Date.now() + '.csv');
+          showToast('감성 CSV 파일을 다운로드했습니다.', 'success');
+        } else {
+          var blob = new Blob([JSON.stringify({ videoId: state.videoId, sentiment: sType, count: list.length, comments: list }, null, 2)], {
+            type: 'application/json;charset=utf-8;'
+          });
+          triggerDownload(blob, 'sentiment_' + sType + '_' + Date.now() + '.json');
+          showToast('감성 JSON 파일을 다운로드했습니다.', 'success');
+        }
+      }
+
+      function handleCopyClipboard() {
+        if (state.filteredList.length === 0) return;
+        var sLabels = { positive: '긍정', neutral: '중립', negative: '부정' };
+        var kws = parseKeywords(state.keywordsRaw);
+        var blocks = [];
+
+        for (var i = 0; i < state.filteredList.length; i++) {
+          var r = state.filteredList[i];
+          var s = getEffectiveSentiment(r);
+          var matched = Array.isArray(r.matchedKeywords) && r.matchedKeywords.length > 0
+            ? r.matchedKeywords.join(', ')
+            : matchKeywords(r, kws, state.logicMode, state.caseSensitive).terms.join(', ');
+
+          blocks.push(
+            '[' + (i + 1) + '] videoId: ' + (r.videoId || state.videoId || '-') +
+            ' | 작성자: ' + r.author +
+            ' | 감성: ' + sLabels[s.sentiment] +
+            (matched ? ' | 키워드: ' + matched : '') +
+            ' | 👍 ' + r.likes + ' · 💬 ' + r.replies +
+            (r.publishedAt ? ' | ' + r.publishedAt : '') +
+            '\n' + r.text
+          );
+        }
+
+        var fullText = blocks.join('\n\n---\n\n');
+        var ta = document.createElement('textarea');
+        ta.value = fullText;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+
+        try {
+          var ok = document.execCommand('copy');
+          if (ok) showToast(state.filteredList.length + '개 댓글을 클립보드에 복사했습니다.', 'success');
+          else showToast('클립보드 복사에 실패했습니다.', 'error');
+        } catch (err) {
+          showToast('클립보드 복사 중 오류가 발생했습니다.', 'error');
+        } finally {
+          document.body.removeChild(ta);
+        }
+      }
+
+      function handleClearAll() {
+        state.collectionRunId += 1;
+        state.isCollecting = false;
+        state.stopRequested = false;
+        state.comments = [];
+        state.filteredList = [];
+        state.manualSentiments = {};
+        state.sourceType = 'none';
+        state.currentPage = 1;
+
+        if (dom.stopCollectBtn) dom.stopCollectBtn.classList.add('hidden');
+        if (dom.progressBox) dom.progressBox.classList.add('hidden');
+        if (dom.progressBarFill) dom.progressBarFill.style.width = '0%';
+        if (dom.diagnosticBox) dom.diagnosticBox.classList.remove('hidden');
+        if (dom.apiForbiddenHelper) dom.apiForbiddenHelper.classList.add('hidden');
+        updateSourceBadge();
+        refreshAllViews(true);
+        showToast('수집된 댓글과 분류 결과를 초기화했습니다.', 'info');
+      }
+
+      function applyImportedText(rawText) {
+        var parsedRows = parseFlexibleCommentsInput(rawText, state.videoId);
+        if (!parsedRows || parsedRows.length === 0) {
+          showToast('유효한 댓글 내용을 찾지 못했습니다.', 'warn');
+          return;
+        }
+        state.comments = parsedRows;
+        state.sourceType = 'imported';
+        state.manualSentiments = {};
+        updateSourceBadge();
+        if (dom.diagnosticBox) dom.diagnosticBox.classList.add('hidden');
+        refreshAllViews(true);
+        showToast('실제 댓글 ' + parsedRows.length.toLocaleString('ko-KR') + '개를 반영했습니다.', 'success');
+      }
+
+      function openBridgeModal() {
+        if (dom.bridgeEndpointInput) dom.bridgeEndpointInput.value = state.bridgeEndpoint;
+        if (dom.corsProxyInput) dom.corsProxyInput.value = state.corsProxy;
+        if (dom.bridgeModal) dom.bridgeModal.classList.remove('hidden');
+      }
+
+      function closeBridgeModal() {
+        if (dom.bridgeModal) dom.bridgeModal.classList.add('hidden');
+      }
+
+      // 이벤트 바인딩
+      function bindEvents() {
+        if (dom.youtubeUrlInput) {
+          dom.youtubeUrlInput.addEventListener('input', function () {
+            var raw = dom.youtubeUrlInput.value;
+            var parsed = parseYoutubeInput(raw);
+            updateVideoBadge(parsed, Boolean(raw.trim()));
+
+            if (state.debounceTimer) {
+              clearTimeout(state.debounceTimer);
+            }
+
+            if (parsed.valid && (!dom.autoRunOnPasteCheckbox || dom.autoRunOnPasteCheckbox.checked)) {
+              state.debounceTimer = setTimeout(function () {
+                if (state.isCollecting && state.videoId === parsed.id) return;
+                runRealCollection(parsed.id, 'typing');
+              }, 450);
+            }
+          });
+
+          dom.youtubeUrlInput.addEventListener('paste', function () {
+            if (state.debounceTimer) {
+              clearTimeout(state.debounceTimer);
+              state.debounceTimer = null;
+            }
+            setTimeout(function () {
+              if (!dom.autoRunOnPasteCheckbox || dom.autoRunOnPasteCheckbox.checked) {
+                triggerCollectionFromInput('paste');
+              }
+            }, 60);
+          });
+
+          dom.youtubeUrlInput.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              triggerCollectionFromInput('manual');
+            }
+          });
+        }
+
+        if (dom.targetModeSelect) {
+          dom.targetModeSelect.addEventListener('change', function () {
+            if (dom.targetModeSelect.value === 'custom') {
+              if (dom.customTargetInput) dom.customTargetInput.classList.remove('hidden');
+              if (dom.targetHelpText) dom.targetHelpText.textContent = '지정한 수량만큼 실제 댓글을 수집합니다.';
+            } else {
+              if (dom.customTargetInput) dom.customTargetInput.classList.add('hidden');
+              if (dom.targetHelpText) dom.targetHelpText.textContent = '전체 수집 (제한 없음) 선택 시 페이지네이션/토큰이 끝날 때까지 수집하며 언제든 중지할 수 있습니다.';
+            }
+          });
+        }
+
+        if (dom.youtubeApiKeyInput) {
+          dom.youtubeApiKeyInput.addEventListener('input', function () {
+            state.apiKey = dom.youtubeApiKeyInput.value.trim();
+          });
+        }
+
+        if (dom.recollectBtn) {
+          dom.recollectBtn.addEventListener('click', function () {
+            triggerCollectionFromInput('manual');
+          });
+        }
+
+        if (dom.stopCollectBtn) dom.stopCollectBtn.addEventListener('click', handleStopCollection);
+        if (dom.clearAllBtn) dom.clearAllBtn.addEventListener('click', handleClearAll);
+
+        if (dom.toggleRealImportBtn) {
+          dom.toggleRealImportBtn.addEventListener('click', function () {
+            if (dom.diagnosticBox) dom.diagnosticBox.classList.remove('hidden');
+            if (dom.realImportDrawer) dom.realImportDrawer.classList.toggle('hidden');
+          });
+        }
+
+        if (dom.closeImportDrawerBtn && dom.realImportDrawer) {
+          dom.closeImportDrawerBtn.addEventListener('click', function () {
+            dom.realImportDrawer.classList.add('hidden');
+          });
+        }
+
+        if (dom.openLocalServerHelpBtn && dom.localServerHelperBox) {
+          dom.openLocalServerHelpBtn.addEventListener('click', function () {
+            dom.localServerHelperBox.classList.toggle('hidden');
+          });
+        }
+
+        if (dom.applyImportedCommentsBtn && dom.rawCommentsImportTextarea) {
+          dom.applyImportedCommentsBtn.addEventListener('click', function () {
+            applyImportedText(dom.rawCommentsImportTextarea.value);
+          });
+        }
+
+        if (dom.commentsFileInput) {
+          dom.commentsFileInput.addEventListener('change', function () {
+            var file = dom.commentsFileInput.files && dom.commentsFileInput.files[0];
+            if (!file) return;
+            var reader = new FileReader();
+            reader.onload = function (ev) {
+              var content = ev.target && ev.target.result ? String(ev.target.result) : '';
+              if (dom.rawCommentsImportTextarea) dom.rawCommentsImportTextarea.value = content;
+              applyImportedText(content);
+            };
+            reader.readAsText(file, 'utf-8');
+          });
+        }
+
+        if (dom.keywordFilterInput) {
+          dom.keywordFilterInput.addEventListener('input', function () {
+            state.keywordsRaw = dom.keywordFilterInput.value;
+            refreshAllViews(false);
+          });
+        }
+
+        if (dom.extractKeywordsBtn) {
+          dom.extractKeywordsBtn.addEventListener('click', function () {
+            state.keywordsRaw = dom.keywordFilterInput ? dom.keywordFilterInput.value : '';
+            refreshAllViews(false);
+            showToast('키워드 추출 및 긍정/중립/부정 분류를 갱신했습니다.', 'success');
+          });
+        }
+
+        if (dom.clearKeywordsBtn) {
+          dom.clearKeywordsBtn.addEventListener('click', function () {
+            state.keywordsRaw = '';
+            if (dom.keywordFilterInput) dom.keywordFilterInput.value = '';
+            refreshAllViews(false);
+          });
+        }
+
+        if (dom.logicOrBtn) {
+          dom.logicOrBtn.addEventListener('click', function () {
+            state.logicMode = 'OR';
+            dom.logicOrBtn.classList.add('active');
+            if (dom.logicAndBtn) dom.logicAndBtn.classList.remove('active');
+            refreshAllViews(false);
+          });
+        }
+
+        if (dom.logicAndBtn) {
+          dom.logicAndBtn.addEventListener('click', function () {
+            state.logicMode = 'AND';
+            dom.logicAndBtn.classList.add('active');
+            if (dom.logicOrBtn) dom.logicOrBtn.classList.remove('active');
+            refreshAllViews(false);
+          });
+        }
+
+        if (dom.caseSensitiveCheckbox) {
+          dom.caseSensitiveCheckbox.addEventListener('change', function () {
+            state.caseSensitive = dom.caseSensitiveCheckbox.checked;
+            refreshAllViews(false);
+          });
+        }
+
+        if (dom.sentimentSortSelect) {
+          dom.sentimentSortSelect.addEventListener('change', function () {
+            state.sentimentSort = dom.sentimentSortSelect.value;
+            refreshAllViews(false);
+          });
+        }
+
+        if (dom.viewBoardBtn) {
+          dom.viewBoardBtn.addEventListener('click', function () {
+            state.viewMode = 'board';
+            dom.viewBoardBtn.className = 'btn btn-indigo btn-sm';
+            if (dom.viewTabsBtn) dom.viewTabsBtn.className = 'btn btn-secondary btn-sm';
+            refreshAllViews(false);
+          });
+        }
+
+        if (dom.viewTabsBtn) {
+          dom.viewTabsBtn.addEventListener('click', function () {
+            state.viewMode = 'tabs';
+            dom.viewTabsBtn.className = 'btn btn-indigo btn-sm';
+            if (dom.viewBoardBtn) dom.viewBoardBtn.className = 'btn btn-secondary btn-sm';
+            refreshAllViews(false);
+          });
+        }
+
+        var fTabs = document.querySelectorAll('.filter-tab-btn');
+        for (var t = 0; t < fTabs.length; t++) {
+          fTabs[t].addEventListener('click', function () {
+            state.activeTab = this.getAttribute('data-tab') || 'all';
+            for (var k = 0; k < fTabs.length; k++) {
+              fTabs[k].classList.remove('active');
+            }
+            this.classList.add('active');
+            refreshAllViews(false);
+          });
+        }
+
+        var sExpBtns = document.querySelectorAll('.sentiment-export-btn');
+        for (var e = 0; e < sExpBtns.length; e++) {
+          sExpBtns[e].addEventListener('click', function () {
+            handleSentimentExport(this);
+          });
+        }
+
+        if (dom.listSearchInput) {
+          dom.listSearchInput.addEventListener('input', function () {
+            applyListAndPagination(true);
+          });
+        }
+        if (dom.minLikesInput) {
+          dom.minLikesInput.addEventListener('input', function () {
+            applyListAndPagination(true);
+          });
+        }
+        if (dom.listSortSelect) {
+          dom.listSortSelect.addEventListener('change', function () {
+            applyListAndPagination(true);
+          });
+        }
+        if (dom.hasRepliesCheckbox) {
+          dom.hasRepliesCheckbox.addEventListener('change', function () {
+            applyListAndPagination(true);
+          });
+        }
+
+        if (dom.resetListFilterBtn) {
+          dom.resetListFilterBtn.addEventListener('click', function () {
+            if (dom.listSearchInput) dom.listSearchInput.value = '';
+            if (dom.minLikesInput) dom.minLikesInput.value = '0';
+            if (dom.listSortSelect) dom.listSortSelect.value = 'likes';
+            if (dom.hasRepliesCheckbox) dom.hasRepliesCheckbox.checked = false;
+            applyListAndPagination(true);
+          });
+        }
+
+        if (dom.prevPageBtn) {
+          dom.prevPageBtn.addEventListener('click', function () {
+            if (state.currentPage > 1) {
+              state.currentPage--;
+              applyListAndPagination(false);
+            }
+          });
+        }
+
+        if (dom.nextPageBtn) {
+          dom.nextPageBtn.addEventListener('click', function () {
+            var totalPages = Math.max(1, Math.ceil(state.filteredList.length / PAGE_SIZE));
+            if (state.currentPage < totalPages) {
+              state.currentPage++;
+              applyListAndPagination(false);
+            }
+          });
+        }
+
+        if (dom.exportCsvBtn) dom.exportCsvBtn.addEventListener('click', handleExportMainCsv);
+        if (dom.exportJsonBtn) dom.exportJsonBtn.addEventListener('click', handleExportMainJson);
+        if (dom.copyListBtn) dom.copyListBtn.addEventListener('click', handleCopyClipboard);
+
+        if (dom.openBridgeModalBtn) dom.openBridgeModalBtn.addEventListener('click', openBridgeModal);
+        if (dom.closeBridgeModalBtn) dom.closeBridgeModalBtn.addEventListener('click', closeBridgeModal);
+        if (dom.bridgeModal) {
+          dom.bridgeModal.addEventListener('click', function (e) {
+            if (e.target === dom.bridgeModal) closeBridgeModal();
+          });
+        }
+        if (dom.resetBridgeBtn) {
+          dom.resetBridgeBtn.addEventListener('click', function () {
+            state.bridgeEndpoint = '';
+            state.corsProxy = '';
+            if (dom.bridgeEndpointInput) dom.bridgeEndpointInput.value = '';
+            if (dom.corsProxyInput) dom.corsProxyInput.value = '';
+            showToast('중계/프록시 설정을 초기화했습니다.', 'info');
+          });
+        }
+        if (dom.saveBridgeBtn) {
+          dom.saveBridgeBtn.addEventListener('click', function () {
+            state.bridgeEndpoint = dom.bridgeEndpointInput ? dom.bridgeEndpointInput.value.trim() : '';
+            state.corsProxy = dom.corsProxyInput ? dom.corsProxyInput.value.trim() : '';
+            closeBridgeModal();
+            if (state.videoId) {
+              runRealCollection(state.videoId, 'manual');
+            } else {
+              showToast('중계/프록시 설정을 저장했습니다.', 'success');
+            }
+          });
+        }
+      }
+
+      document.addEventListener('DOMContentLoaded', function () {
+        cacheElements();
+        bindEvents();
+        updateSourceBadge();
+        refreshAllViews(true);
+      });
+    })();
+  </script>
+</body>
+</html>
